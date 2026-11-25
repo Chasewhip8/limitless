@@ -442,7 +442,7 @@ Agent Markdown model fields take precedence over settings in the same configurat
 directory, so `opencode.settings.agents.limitless.model` does not override the packaged default.
 
 `review` is a second primary agent and uses `openai/gpt-6.2-astra#xhigh`.
-Oracle uses `openai/gpt-6.2-astra#max`; Worker uses `openai/gpt-6.2-astra#xhigh`; Research uses
+Oracle uses `openai/gpt-6.2-astra#max`; Worker uses `openai/gpt-6.2-sol#max`; Research uses
 `openai/gpt-6.2-sol#high`. Subagents keep the processing tier of their configured model.
 
 OpenCode 2.3.2 allows GPT-6.2 with ChatGPT sign-in, but its bundled catalog still lacks the models.
