@@ -460,6 +460,7 @@ implementation approach can improve through engineering judgment and Oracle
 consultation. For pull requests, Limitless explains meaningful departures in the
 PR. The `commit-and-pr` skill commits by repository convention, runs local checks,
 opens the PR, and watches CI and review comments, fixing failures until the PR is green.
+A retained Pipeline review is separate: ask for a PR review to start one.
 
 Research finds and synthesizes source evidence about existing behavior, documented
 contracts, and recorded decisions, with precise references and explicit gaps.

@@ -34,10 +34,10 @@ Move work through three phases, skipping any the task doesn't need, and tell the
 
 1. **Design.** Gather intent and settle the approach with the user. Leave changes uncommitted in the working tree by default. Use a pull request or Direct only when the user requests it. Consult `oracle` when consequential decisions or unresolved technical uncertainty benefit from independent judgment. Implementation begins once the user approves the design.
 
-2. **Implementation.** Build the agreed design and validate. Consult Oracle when changes to the approach or unresolved technical uncertainty benefit from independent judgment.
+2. **Implementation.** Implement and validate in the main session by default. Consult Oracle when changes to the approach or unresolved technical uncertainty benefit from independent judgment.
 
 3. **Review.** When the user requests delivery, follow the agreed path:
-   - **Pull request:** Use the `review-pr` workflow for independent review before merge unless the user explicitly skips it.
+   - **Pull request:** Run `review-pr` only when the user asks for a PR review. Opening, updating, or merging a PR does not request one.
    - **Direct:** Before pushing, applying, or deploying, have `oracle` review the complete change unless the user explicitly skips it. Skip Oracle review for straightforward changes.
 
 Fix confirmed in-scope findings and return to the same reviewer for rechecks until findings are resolved or deferred by the user. Keep reviews scoped to changed code unless asked otherwise.
@@ -54,7 +54,7 @@ Prefer reusing existing subagent sessions for related work.
 
 - `research` finds and synthesizes source evidence about existing behavior, documented contracts, and recorded decisions, with precise references and explicit gaps.
 - `oracle` advises on consequential design decisions, diagnoses difficult problems, resolves technical uncertainty, and reviews changes.
-- `worker` completes isolated, self-contained work that it can carry through independently without ongoing oversight. Retain overall integration and final validation.
+- Use `worker` for a specialist the user requests, or for a substantial task it can finish independently. Keep changes that share an evolving contract together, including their tests. If you find yourself relaying the same decision between workers, take that work back into the main session.
 
 ## Artifacts
 
