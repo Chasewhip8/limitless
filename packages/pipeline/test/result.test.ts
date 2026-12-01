@@ -754,6 +754,64 @@ test('background launches without a native completion identity are unavailable',
 	expect(await f.result()).toEqual(unavailable('cannot be attributed'))
 })
 
+test('independent input cannot turn a Code Mode media launch into a completed review', async () => {
+	const f = fixture()
+	f.state.log = [
+		enqueued(target),
+		delivered(target),
+		started,
+		...toolTurn(
+			f.state,
+			'msg_a1',
+			tool('msg_a1', 'execute', { toolCalls: [{ tool: 'generate_image', status: 'completed' }] }),
+			'Started the image; waiting for it.',
+		),
+		succeeded,
+		enqueued('msg_b'),
+		delivered('msg_b'),
+	]
+	expect(await f.result()).toEqual(unavailable('cannot be attributed'))
+})
+
+test('a child that started video generation before its script failed cannot settle its parent', async () => {
+	const f = fixture()
+	f.state.log = [
+		enqueued(target),
+		delivered(target),
+		started,
+		...toolTurn(
+			f.state,
+			'msg_a1',
+			backgroundSubagent('msg_a1', 'ses_helper', 'msg_notice'),
+			'Waiting.',
+		),
+		succeeded,
+		...notice('msg_notice', subagentDone('ses_helper')),
+		started,
+		...step(f.state, 'msg_final', [{ type: 'text', text: 'Helper reported.' }]),
+		succeeded,
+	]
+	f.state.children.set('ses_helper', [
+		stepStarted('msg_c1'),
+		{
+			type: 'session.tool.input.started',
+			data: { assistantMessageID: 'msg_c1', id: 'call_script', name: 'execute' },
+		},
+		{
+			type: 'session.tool.failed',
+			data: {
+				assistantMessageID: 'msg_c1',
+				id: 'call_script',
+				executed: false,
+				error: { type: 'tool', message: 'Script stopped' },
+				metadata: { toolCalls: [{ tool: 'generate_video', status: 'completed' }] },
+			},
+		},
+		stepEnded('msg_c1'),
+	])
+	expect(await f.result()).toEqual(unavailable('subagent'))
+})
+
 test('a tool or output-limit preamble never answers, even when recovery promotes other input first', async () => {
 	const f = fixture()
 	const preamble = (finish: string, tools: Fact[]) => [

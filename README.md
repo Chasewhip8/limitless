@@ -1043,6 +1043,10 @@ This adapter targets OpenCode `2.4.3` and upstream stable T3 `0.1.13` on both
 x86_64 and ARM Linux. T3's OpenCode 2 provider still selects `build` for normal
 mode, which the bridge maps to the configured default agent. The per-thread
 agent picker is not available on this V2 path.
+T3 0.1.13 can attach a reused subagent's report to an earlier call if it missed
+the earlier notification. It also does not track OpenCode 2.4.3's native image
+jobs or attach their completion previews. Use the native transcript for the
+subagent result or saved image path in those cases.
 Keep the integration checks with runtime upgrades.
 
 ## Notifications

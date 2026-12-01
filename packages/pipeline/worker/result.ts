@@ -1,5 +1,5 @@
 import { type OpenCodeClient, Session, SessionMessage } from '@opencode/client/effect'
-import { Effect, Option } from 'effect'
+import { Effect, Option, Predicate } from 'effect'
 import { nativeRequest } from './client'
 import { type DurableEvent, type LogSeq, replayLog } from './evidence'
 import type { NativeResult, WorkerError } from './schema'
@@ -26,6 +26,15 @@ type Metadata = { readonly [key: string]: unknown } | undefined
 
 const launchesBackground = (metadata: Metadata) =>
 	metadata?.status === 'running' || typeof metadata?.jobID === 'string'
+
+// In 2.4.3 execute records the nested generation call, not the identity or outcome of its background job.
+const includesMediaGeneration = (metadata: Metadata) =>
+	Array.isArray(metadata?.toolCalls) &&
+	metadata.toolCalls.some(
+		(call: unknown) =>
+			Predicate.hasProperty(call, 'tool') &&
+			(call.tool === 'generate_image' || call.tool === 'generate_video'),
+	)
 
 const inboxKey = (inboxID: string) => `inbox:${inboxID}`
 
@@ -197,16 +206,18 @@ const foldResult = (messageId: string) => {
 		blocked ??= reason
 	}
 
-	/** Failed subagent calls keep their child's identity in progress metadata; the child may still run. */
+	/** A failed outer call can still have started work before it failed. */
 	const toolSettled = (
 		event: Extract<DurableEvent, { type: 'session.tool.success' | 'session.tool.failed' }>,
 	) => {
+		if (phase !== 'running') return
+		const name = toolNames.get(event.data.id)
 		const { metadata } = event.data
-		if (
-			phase === 'running' &&
-			toolNames.get(event.data.id) === 'subagent' &&
-			typeof metadata?.sessionID === 'string'
-		)
+		if (name === 'execute' && includesMediaGeneration(metadata))
+			block(
+				'Code Mode invoked media generation whose background completion cannot be attributed to this turn',
+			)
+		if (name === 'subagent' && typeof metadata?.sessionID === 'string')
 			children.add(metadata.sessionID)
 	}
 
@@ -393,8 +404,19 @@ const childDetached = Effect.fn('OpenCodeWorker.childDetached')(function* (
 	client: OpenCodeClient,
 	childId: string,
 ) {
+	const codeModeCalls = new Set<string>()
 	const { found } = yield* replayLog(client, Session.ID.make(childId), (event) => {
-		if (event.type === 'session.tool.input.started' && event.data.name === 'subagent') return true
+		if (event.type === 'session.step.started') codeModeCalls.clear()
+		if (event.type === 'session.tool.input.started') {
+			if (event.data.name === 'subagent') return true
+			if (event.data.name === 'execute') codeModeCalls.add(event.data.id)
+		}
+		if (
+			(event.type === 'session.tool.success' || event.type === 'session.tool.failed') &&
+			codeModeCalls.has(event.data.id) &&
+			includesMediaGeneration(event.data.metadata)
+		)
+			return true
 		if (event.type === 'session.tool.success' && launchesBackground(event.data.metadata))
 			return true
 		return undefined

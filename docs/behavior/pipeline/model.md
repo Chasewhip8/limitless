@@ -136,6 +136,9 @@ a child without notice IDs (unpatched history), and detached/nested work found i
 a child session (including one named by a failed tool call) yield unavailable. A final
 step must not require local-tool or output-limit continuation. Recovery followed
 by another input before a new step is unavailable rather than a preamble result.
+Code Mode records nested image and video calls without their job IDs. Even a
+completed call row cannot establish that its media job finished, so this history
+in the reviewer or a reported child makes the result unavailable.
 
 A successful busy period with no outstanding obligations supplies a candidate.
 Independent input can close the historical interval. For the current operation,
