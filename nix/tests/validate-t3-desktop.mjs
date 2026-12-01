@@ -41,7 +41,11 @@ function load(file) {
 		section(source, 'function setWindowsPath(env, value) {', '\n}'),
 		section(source, 'function applyShellEnvironment(env, patch, platform) {', '\n}'),
 		section(source, 'const POSIX_PATH_DELIMITER = ', ';\n'),
-		section(source, 'function stripWrappingQuotes(value) {', 'merged.join(delimiter) : void 0;\n}'),
+		section(
+			source,
+			'function trimPathEntry(entry, platform) {',
+			'merged.join(delimiter) : void 0;\n}',
+		),
 		section(source, 'const mergePaths = ', ';\n'),
 	].join('\n')
 	const create = new Function(

@@ -1,7 +1,7 @@
 { pkgs, self }:
 let
   inherit (pkgs) lib;
-  version = "2.3.2";
+  version = "2.4.3";
   sources = {
     x86_64-linux = {
       platform = "linux-x64";
@@ -22,8 +22,8 @@ let
   # Upstream's packageManager and release workflow pin 1.4.4; the flake's Bun is older.
   bun = import ./opencode-bun.nix { pkgs = pkgs.buildPackages; };
   src = pkgs.fetchurl {
-    url = "https://github.com/anomalyco/opencode/archive/c0ad18b402eb2827fc1ee71c171b1177b3fc02d1.tar.gz";
-    hash = "sha256-y2SGvw6KX7SbU2e+ynaF5F8xG/4qOLKtFcaj473Pi8k=";
+    url = "https://github.com/anomalyco/opencode/archive/4e517ca4987fd57daffef1b47dd16c31c165b114.tar.gz";
+    hash = "sha256-7prBN6QgZQwbylBoG4YbMXVZPRvYnTG98z3JhGwsgRU=";
   };
   root = self.outPath or self;
   # Capsule's source compiles against this build's Effect and Core. Its Linux runtime arrives only
@@ -69,7 +69,7 @@ let
       mkdir -p "$out"
       find . -name node_modules -type d -prune -exec cp -r --parents {} "$out" \;
     '';
-    outputHash = "sha256-2mo1yUfMGN7KZhoe7qYMzlVThIa/W1DGllus0hF/50w=";
+    outputHash = "sha256-YQPMc276EyeEjcdLr9c8Oi/nkFIQXGTC0fCr3HycdxA=";
     outputHashAlgo = "sha256";
     outputHashMode = "recursive";
   };

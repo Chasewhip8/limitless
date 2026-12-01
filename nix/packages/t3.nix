@@ -26,19 +26,19 @@
   vulkan-loader,
 }:
 let
-  version = "0.1.10";
+  version = "0.1.13";
   sources = {
     aarch64-linux = {
       arch = "arm64";
-      hash = "sha256-X/vSJPU9D4JyeYJTR6fr9aesmK1cE0fUdAnzCqKh5CU=";
+      hash = "sha256-xVPBfbBwMNAygImJQn21AivwQCfrzsIhjGn7Gl+hN38=";
     };
     x86_64-linux = {
       arch = "x64";
-      hash = "sha256-m+qdNqIXKZoK+IDow0e1Nu1qmi9b8yimldF01jYoxeg=";
+      hash = "sha256-ZOD4RG0/YYsVfU5aCmgIqzyL8aGz5E6rMQDlVL4F5dc=";
     };
   };
   source = sources.${stdenv.hostPlatform.system};
-  # T3 downloads chrome-headless-shell 157.0.8103.78 at runtime. Recheck its
+  # T3 downloads chrome-headless-shell 158.0.8127.88 at runtime. Recheck its
   # ELF dependencies and the browser smoke fixture whenever the T3 pin changes.
   browserLibraries = [
     alsa-lib

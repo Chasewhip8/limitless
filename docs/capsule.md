@@ -23,7 +23,7 @@ routed through Capsule; see [Scope](#scope).
 | Core service and `capsule` CLI | Implemented for `x86_64-linux` and `aarch64-linux` |
 | Managed sources (`create`) and source engine (`@limitless/capsule/source`) | Implemented |
 | Host-configured GitHub credentials | Implemented; see [GitHub credentials](#github-credentials) |
-| OpenCode workspace provider (`@limitless/capsule/opencode`) | Implemented against the published `@opencode/sdk` `2.3.2` Effect SDK |
+| OpenCode workspace provider (`@limitless/capsule/opencode`) | Implemented against the published `@opencode/sdk` `2.4.3` Effect SDK |
 | Native OpenCode host registration | Configured with `programs.limitless.capsule.enable` in the shared native server |
 | Pipeline | Uses Capsule RPC to prepare a workspace-bound native session; no checkout helper or ordinary-directory fallback |
 | Preview environments | Deferred |
@@ -504,12 +504,10 @@ development environments, native read/shell/grep/glob tools, and refusal to foll
 a checkout symlink to a host-only file. The fixture uses pinned Bun to host the
 SDK; the standalone Capsule CLI runs on pinned Node 22.
 
-OpenCode resolves its shell and ripgrep executable on the host before passing
-them to the provider. The embedding host must select `/bin/sh` or a shell under
-`/nix/store`, and put the runtime's `basePath` first on its own `PATH` so ripgrep
-resolves to a store path. Host profile symlinks and OpenCode's downloaded ripgrep
-cache are not visible inside Capsule. No broader host mounts are added to make
-those paths work.
+Workspace grep and glob run `rg` through the workspace spawner. Capsule's base
+tools provide ripgrep, so searches do not depend on the host's `PATH` or its
+downloaded binary cache. Choose a Capsule-visible shell such as `/bin/sh` for
+commands; host profile symlinks are not visible inside Capsule.
 
 ## Shared native OpenCode host
 

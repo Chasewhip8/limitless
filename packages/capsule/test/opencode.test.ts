@@ -261,10 +261,10 @@ const expectWorkspaces = (
 
 	if (sandboxed) {
 		for (const { id, name } of report.workspaces) {
-			const rg = report.spawned.filter(
-				({ capsule, words }) => capsule === id && words[0]?.endsWith('/bin/rg'),
+			const searches = report.spawned.filter(
+				({ capsule, words }) => capsule === id && words[0] === 'rg',
 			)
-			expect(rg.map(({ words }) => words[0]?.startsWith('/nix/store/'))).toEqual([true, true])
+			expect(searches).toHaveLength(2)
 			expect(report.toolResults).toEqual(
 				expect.arrayContaining([
 					expect.stringContaining(`GREP_NEEDLE ${name}`),

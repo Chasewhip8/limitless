@@ -2,7 +2,7 @@
 
 > A Home Manager module for a ready-to-use OpenCode 2 workspace.
 
-Limitless pins OpenCode `2.3.2`, supplies coding agents, artifact and source-research
+Limitless pins OpenCode `2.4.3`, supplies coding agents, artifact and source-research
 tools, and configures optional first-party MCP connections. OpenCode owns its
 service discovery, OAuth credentials, Code Mode, and native
 notification delivery. Home Manager owns packages and non-secret configuration, with
@@ -328,7 +328,7 @@ Do not synchronize OAuth token files between machines.
 
 For a remote OpenCode host, finish authorization in the browser, then paste the
 failed loopback redirect URL into OpenCode's waiting sign-in prompt, not into chat.
-OpenCode 2.3.2 supports this flow without an SSH tunnel.
+OpenCode 2.4.3 supports this flow without an SSH tunnel.
 
 Alternatively, set `callbackPort = 19876` (and optionally `readCallbackPort = 19877`)
 and forward the **OpenCode host's** loopback listener from the browser computer
@@ -445,10 +445,10 @@ directory, so `opencode.settings.agents.limitless.model` does not override the p
 Oracle uses `openai/gpt-6.2-astra#max`; Worker uses `openai/gpt-6.2-sol#max`; Research uses
 `openai/gpt-6.2-sol#high`. Subagents keep the processing tier of their configured model.
 
-OpenCode 2.3.2 allows GPT-6.2 with ChatGPT sign-in, but its bundled catalog still lacks the models.
-Limitless temporarily supplies their definitions when missing.
-OpenCode still owns authentication, routing, pricing, and context caps; neither 6.2 model has a
-configured budget override. With ChatGPT sign-in, both use OpenCode's default 500,000-token input cap.
+OpenCode 2.4.3 includes both GPT-6.2 models in its bundled catalog. OpenCode owns
+authentication, routing, pricing, and context caps; neither 6.2 model has a configured
+budget override. With ChatGPT sign-in the input caps are 272,000 tokens for Astra and
+500,000 for Sol.
 
 Limitless owns delivery, integration, and final validation, and can delegate
 implementation tasks to Worker.
@@ -485,14 +485,9 @@ fails when a production correction is required.
 The packaged global `opencode/AGENTS.md` tells agents to preserve others' changes
 and unrelated work and coordinate when work overlaps. Research remains read-only.
 
-Astra and its Fast mode use conservative client budgets of 872,000
-context tokens and 828,400 input tokens, overriding OpenCode's 400K subscription
-default. These derive from the
-[Codex catalog's override ceiling](https://github.com/openai/codex/blob/5937592c07e7321f6b0469ef34dd58a03c39a84c/codex-rs/models-manager/models.json)
-with 5% input headroom. These budgets have not been verified against the subscription
-backend. With OpenCode's default 10% compaction buffer, automatic compaction starts
-at approximately 745,560 input tokens. Reasoning variants, Fast mode, and output
-limits come from the upstream catalog.
+The older `gpt-6-astra` and `gpt-6-astra-fast` models have explicit client budgets
+of 872,000 context tokens and 288,000 input tokens. These overrides do not apply to
+GPT-6.2. Reasoning variants and output limits come from the upstream catalog.
 
 OpenAI models use native provider compaction for automatic and manual requests
 by default. Configure `providers.openai.settings.compaction.type` through
@@ -549,8 +544,8 @@ not a security boundary: commands share the host network and the Nix and Docker
 daemons, and native OpenCode host features still act on the checkout directly.
 `@limitless/capsule/opencode` attaches prepared Capsules to an embedded SDK host.
 `programs.limitless.capsule.enable` registers the provider and management RPC in
-the shared native OpenCode server. The pinned native extension also prevents
-automatic host-side formatting of workspace files; explicit formatter commands
+the shared native OpenCode server. OpenCode skips host-side formatting of
+workspace files; explicit formatter commands
 run through the Capsule shell. Previews remain outside scope. Build `.#capsule`
 on Linux; see the
 [Capsule guide](docs/capsule.md) for the CLI, credentials, lifecycle and
@@ -775,7 +770,7 @@ with active clients and Pipeline, then verify the listener's authentication.
 Native clients that start the daemon independently use the last imported password.
 Removing `passwordFile` or its source file does not erase the native private copy.
 
-Sharing a password also shares authority: in OpenCode 2.3.2, pairing tokens are
+Sharing a password also shares authority: in OpenCode 2.4.3, pairing tokens are
 signed with that password without a host-specific audience. A token issued by one
 instance can authenticate to another using the same password. Rotation invalidates
 existing pairings. Keep Pipeline's API bearer token separate from this fleet secret.
@@ -1044,7 +1039,7 @@ independent T3 OAuth connections. Underscore-containing thread namespaces, such 
 a fork's `<thread>_fork`, receive stable `t3-code-<32 hex>` aliases so
 prefix-related names cannot grant sibling tools.
 
-This adapter targets OpenCode `2.3.2` and upstream stable T3 `0.1.10` on both
+This adapter targets OpenCode `2.4.3` and upstream stable T3 `0.1.13` on both
 x86_64 and ARM Linux. T3's OpenCode 2 provider still selects `build` for normal
 mode, which the bridge maps to the configured default agent. The per-thread
 agent picker is not available on this V2 path.
@@ -1167,13 +1162,13 @@ The Linux `capsule` flake check validates the package without namespaces. Run
 `nix run .#checks.<system>.capsule` on the host to exercise real Bubblewrap and
 Nix development shells against temporary fixtures.
 
-Runtime, Limitless plugin SDK, and schema are pinned to `2.3.2`. The workspace
+Runtime, Limitless plugin SDK, and schema are pinned to `2.4.3`. The workspace
 uses `effect@4.1.3` and matching platform packages. Hosted plugins still use
 OpenCode's shared Effect and plugin runtime; the standalone T3 bridge and
 Pipeline bundle their own dependencies. Validate hosted compatibility against
 the pinned OpenCode release when updating Effect.
 The cache-status plugin's type-only dev dependencies (`@opencode/theme`,
-`@opentui/*`, `solid-js`) follow the same OpenCode release: `2.3.2`, `0.8.4`,
+`@opentui/*`, `solid-js`) follow the same OpenCode release: `2.4.3`, `0.9.9`,
 and `1.9.17`, respectively. The Effect and platform overrides keep SDK
 dependencies on one `4.1.3` runtime in standalone builds and local tests.
 Re-audit native

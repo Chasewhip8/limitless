@@ -3,16 +3,16 @@ let
   inherit (pkgs) lib;
   system = pkgs.stdenv.hostPlatform.system;
   # These archives must match apps/server/src/preview/PreviewBrowser.ts in T3.
-  version = "157.0.8103.78";
+  version = "158.0.8127.88";
   source =
     {
       x86_64-linux = {
         platform = "linux64";
-        sha256 = "f90329720fb61e5a76da9b6b509b6ad12a484c9c5df0359403e935177c6d153a";
+        sha256 = "63401333cc587645bfaeea7f0c90958b327d249251e23954a47f30112ca23d5b";
       };
       aarch64-linux = {
         platform = "linux-arm64";
-        sha256 = "912fbf877e53de34d7b3cca5104f3b95607d41bd35412ccc6cd2a599ff0c0dbf";
+        sha256 = "9f89b7ef6574e4bbf6ddda9f17f1fab5626e93d6f7d852653232d0d3554df975";
       };
     }
     .${system};

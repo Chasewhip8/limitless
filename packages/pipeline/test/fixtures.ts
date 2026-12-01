@@ -25,7 +25,7 @@ export const worker: Worker = {
 	controlDirectory: '/tmp/opencode/pipeline-test-control',
 	system: 'x86_64-linux',
 	capacity: 1,
-	openCodeVersion: '2.3.2',
+	openCodeVersion: '2.4.3',
 }
 export const settings: PipelineSettings = {
 	host: '127.0.0.1',

@@ -276,7 +276,7 @@ assert lib.assertMsg
             worker
             // {
               capacity = 1;
-              openCodeVersion = "2.3.2";
+              openCodeVersion = "2.4.3";
             }
           )
         ];
@@ -389,7 +389,7 @@ pkgs.runCommand "pipeline-check"
       workers: [{
         id: "fixture", url: "http://127.0.0.1:1", credentialFile,
         controlDirectory,
-        system: "${pkgs.stdenv.hostPlatform.system}", capacity: 1, openCodeVersion: "2.3.2",
+        system: "${pkgs.stdenv.hostPlatform.system}", capacity: 1, openCodeVersion: "2.4.3",
       }],
     }));
     const child = spawn(process.argv[2], ["serve", "--config", config], {

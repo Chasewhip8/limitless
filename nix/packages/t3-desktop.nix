@@ -12,7 +12,7 @@ let
   inherit (t3) version;
   src = fetchurl {
     url = "https://github.com/pingdotgg/t3code/releases/download/v${version}/T3-Code-x86_64.AppImage";
-    hash = "sha256-fN7RPBB1cVOQHt3ayaJgixVvF0Rd5Qbvn/33PAFSjXk=";
+    hash = "sha256-2sG76ek8Gl+wlCMyvvqZhZf2oIYjKod2bvXYI1pE9W0=";
   };
   launchers = callPackage ./desktop-host-launchers.nix { name = pname; };
   contents = appimageTools.extract {

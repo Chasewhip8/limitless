@@ -1,19 +1,13 @@
 import assert from 'node:assert/strict'
-import { execFile, spawn } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { promisify } from 'node:util'
 
-// Proves Limitless's GPT-6.2 backfill through packaged OpenCode's real provider and model assembly:
-// catalog loading, ChatGPT token sharing, legacy Codex, API keys, account switches, and late config.
-const [opencode, limitless, fixture] = process.argv.slice(2)
-assert(
-	opencode && limitless && fixture,
-	'Pass the OpenCode executable, Limitless package, and catalog fixture',
-)
-
-const backfilled = ['gpt-6.2-astra', 'gpt-6.2-sol']
+// Exercise the packaged agents' models offline through OpenCode's bundled catalog and credential routing.
+const [opencode, limitless] = process.argv.slice(2)
+assert(opencode && limitless, 'Pass the OpenCode executable and Limitless package')
+const agentModels = ['gpt-6.2-astra', 'gpt-6.2-sol']
 const root = await mkdtemp(join(process.env.TMPDIR ?? '/tmp', 'openai-catalog-'))
 const password = 'synthetic-openai-catalog-password'
 const authorization = `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`
@@ -48,16 +42,6 @@ const credentials = {
 	}),
 }
 
-const catalog = JSON.parse(await readFile(fixture, 'utf8'))
-const withoutBackfilled = structuredClone(catalog)
-for (const id of backfilled) delete withoutBackfilled.openai.models[id]
-const newer = structuredClone(catalog)
-Object.assign(newer.openai.models['gpt-6.2-astra'], {
-	name: 'GPT-6.2 Astra Catalog',
-	limit: { context: 400_000, input: 272_000, output: 64_000 },
-})
-const catalogs = { fresh: catalog, stale: withoutBackfilled, newer }
-
 async function isolated(name) {
 	const directory = join(root, name)
 	for (const path of ['home', 'config', 'data', 'state', 'cache', 'run', 'tmp'])
@@ -83,7 +67,7 @@ async function isolated(name) {
 	}
 }
 
-async function start(name, { catalog: catalogName, limitlessOptions = {}, providers } = {}) {
+async function start(name, { limitlessOptions = {}, providers } = {}) {
 	const { directory, home, env } = await isolated(name)
 	const config = join(directory, 'opencode.json')
 	await writeFile(
@@ -93,8 +77,6 @@ async function start(name, { catalog: catalogName, limitlessOptions = {}, provid
 			...(providers ? { providers } : {}),
 		}),
 	)
-	const models = catalogName && join(directory, 'models.json')
-	if (models) await writeFile(models, JSON.stringify(catalogs[catalogName]))
 	const child = spawn(opencode, ['serve', '--hostname', '127.0.0.1', '--port', '0'], {
 		cwd: home,
 		stdio: ['ignore', 'pipe', 'pipe'],
@@ -102,7 +84,6 @@ async function start(name, { catalog: catalogName, limitlessOptions = {}, provid
 			...env,
 			OPENCODE_CONFIG: config,
 			OPENCODE_PASSWORD: password,
-			...(models ? { OPENCODE_MODELS_PATH: models } : {}),
 		},
 	})
 	let log = ''
@@ -205,8 +186,8 @@ async function settled(server, label, route) {
 	}
 }
 
-function assertBackfilled(models, label) {
-	for (const id of backfilled) {
+function assertModels(models, label) {
+	for (const id of agentModels) {
 		const model = models.get(id)
 		assert(model, `${label}: ${id} is missing`)
 		assert.equal(model.enabled, true, `${label}: ${id} is disabled`)
@@ -219,21 +200,18 @@ function assertBackfilled(models, label) {
 }
 
 function assertSubscription(models, label) {
-	assertBackfilled(models, label)
-	for (const id of backfilled) {
+	assertModels(models, label)
+	for (const id of agentModels) {
 		const model = models.get(id)
-		assert.deepEqual(
-			model.limit,
-			{ context: 628_000, input: 500_000, output: 128_000 },
-			`${label}: ${id} must use OpenCode's ChatGPT 500k input cap`,
-		)
+		const input = id === 'gpt-6.2-astra' ? 272_000 : 500_000
+		assert.deepEqual(model.limit, { context: input + 128_000, input, output: 128_000 }, label)
 		assert.deepEqual(model.cost, [], `${label}: ${id} must be subscription-priced`)
 	}
 }
 
 function assertApiKey(models, label) {
-	assertBackfilled(models, label)
-	for (const id of backfilled) {
+	assertModels(models, label)
+	for (const id of agentModels) {
 		const model = models.get(id)
 		assert.deepEqual(model.limit, { context: 1_050_000, input: 922_000, output: 128_000 }, label)
 		assert(routes.apiKey(model), `${label}: ${id} lost catalog pricing`)
@@ -242,13 +220,13 @@ function assertApiKey(models, label) {
 
 function assertTokenSharing(models, label) {
 	assertSubscription(models, label)
-	for (const id of backfilled) {
+	for (const id of agentModels) {
 		const model = models.get(id)
 		assert.deepEqual(model.settings.compaction, { type: 'summary' }, label)
 		assert.equal(model.compatibility?.supportsEffortUpdates, false, label)
 	}
 	for (const id of ['gpt-6-astra', 'gpt-6.1-sol'])
-		assert(models.has(id), `${label}: the backfill dropped catalog model ${id}`)
+		assert(models.has(id), `${label}: missing catalog model ${id}`)
 }
 
 async function assertProvider(server, label, settings) {
@@ -259,115 +237,54 @@ async function assertProvider(server, label, settings) {
 }
 
 try {
-	const { home, env } = await isolated('version')
-	const { stdout: version } = await promisify(execFile)(opencode, ['--version'], { cwd: home, env })
-	assert.equal(
-		version.trim(),
-		'opencode v2.3.2',
-		'Recheck the GPT-6.2 backfill on OpenCode upgrades',
-	)
+	const bundled = await start('bundled')
+	const apiKey = await connect(bundled, credentials.apiKey())
+	const original = await settled(bundled, 'API key', routes.apiKey)
+	assertApiKey(original, 'bundled catalog with an API key')
+	await assertProvider(bundled, 'API key', { baseURL: 'https://api.openai.com/v1' })
 
-	// A stale catalog lacks GPT-6.2 for every OpenAI connection; one server covers switches and reloads.
-	const stale = await start('stale', { catalog: 'stale' })
-	const apiKey = await connect(stale, credentials.apiKey())
-	const staleApiKey = await settled(stale, 'API key', routes.apiKey)
-	assertApiKey(staleApiKey, 'stale catalog with an API key')
-	await assertProvider(stale, 'API key', { baseURL: 'https://api.openai.com/v1' })
-
-	await connect(stale, credentials.tokenSharing())
+	await connect(bundled, credentials.tokenSharing())
 	assertTokenSharing(
-		await settled(stale, 'token sharing', routes.tokenSharing),
-		'stale catalog with ChatGPT token sharing',
+		await settled(bundled, 'token sharing', routes.tokenSharing),
+		'ChatGPT token sharing',
 	)
-	await assertProvider(stale, 'token sharing', {
+	await assertProvider(bundled, 'token sharing', {
 		baseURL: 'https://api.openai.com/v1',
 		transport: 'http',
 	})
 
-	const codex = await connect(stale, credentials.legacyCodex())
-	const staleCodex = await settled(stale, 'legacy Codex', routes.codex)
-	assertSubscription(staleCodex, 'stale catalog with legacy Codex')
-	await assertProvider(stale, 'legacy Codex', { baseURL: codexURL })
+	await connect(bundled, credentials.legacyCodex())
+	assertSubscription(await settled(bundled, 'legacy Codex', routes.codex), 'legacy Codex')
+	await assertProvider(bundled, 'legacy Codex', { baseURL: codexURL })
+	await activate(bundled, apiKey)
+	assert.deepEqual(await settled(bundled, 'switch back to API key', routes.apiKey), original)
+	await bundled.stop()
 
-	await activate(stale, apiKey)
-	assert.deepEqual(
-		await settled(stale, 'switch back to API key', routes.apiKey),
-		staleApiKey,
-		'Switching accounts back must restore the API-key definitions',
-	)
-	await activate(stale, codex)
-	assertSubscription(
-		await settled(stale, 'switch back to legacy Codex', routes.codex),
-		'switch back to legacy Codex',
-	)
-	await stale.stop()
-
-	// The checked-in definitions must equal what OpenCode builds from the canonical catalog entry.
-	const fresh = await start('fresh', { catalog: 'fresh' })
-	await connect(fresh, credentials.apiKey())
-	const freshApiKey = await settled(fresh, 'API key', routes.apiKey)
-	await connect(fresh, credentials.legacyCodex())
-	const freshCodex = await settled(fresh, 'legacy Codex', routes.codex)
-	for (const id of backfilled) {
-		assert.deepEqual(
-			staleApiKey.get(id),
-			freshApiKey.get(id),
-			`The ${id} backfill diverges from OpenCode's catalog definition`,
-		)
-		assert.deepEqual(
-			staleCodex.get(id),
-			freshCodex.get(id),
-			`The ${id} backfill diverges from OpenCode's legacy Codex definition`,
-		)
-	}
-	await connect(fresh, credentials.tokenSharing())
-	assertTokenSharing(
-		await settled(fresh, 'token sharing', routes.tokenSharing),
-		'fresh catalog with ChatGPT token sharing',
-	)
-	await fresh.stop()
-
-	// A catalog definition present at the backfill wins over the checked-in metadata.
-	const updated = await start('newer', { catalog: 'newer' })
-	await connect(updated, credentials.apiKey())
-	const updatedModels = await settled(updated, 'API key', routes.apiKey)
-	const astra = updatedModels.get('gpt-6.2-astra')
-	assert.equal(astra.name, 'GPT-6.2 Astra Catalog', 'The backfill replaced a catalog definition')
-	assert.deepEqual(astra.limit, { context: 400_000, input: 272_000, output: 64_000 })
-	assert.deepEqual(updatedModels.get('gpt-6.2-sol'), freshApiKey.get('gpt-6.2-sol'))
-	await updated.stop()
-
-	// With OpenCode's bundled catalog, later model configuration still applies to the backfill.
 	const configured = await start('configured', {
 		providers: { openai: { models: { 'gpt-6.2-sol': { disabled: true } } } },
 	})
 	await connect(configured, credentials.tokenSharing())
 	const configuredModels = await settled(configured, 'token sharing', routes.tokenSharing)
-	assert(!configuredModels.has('gpt-6.2-sol'), 'The backfill re-enabled a disabled model')
+	assert(!configuredModels.has('gpt-6.2-sol'), 'OpenCode re-enabled a disabled model')
 	assert.deepEqual(configuredModels.get('gpt-6.2-astra').limit, {
-		context: 628_000,
-		input: 500_000,
+		context: 400_000,
+		input: 272_000,
 		output: 128_000,
 	})
 	await configured.stop()
 
 	const removed = await start('removed', {
-		catalog: 'stale',
 		limitlessOptions: { providers: { disabled: ['openai'] } },
 	})
 	await connect(removed, credentials.tokenSharing())
 	for (const deadline = Date.now() + 1_000; Date.now() < deadline; await delay(50))
-		assert.equal(
-			(await openaiModels(removed)).size,
-			0,
-			'The backfill resurrected a removed provider',
-		)
+		assert.equal((await openaiModels(removed)).size, 0, 'OpenCode resurrected a removed provider')
 	await removed.stop()
 
 	for (const log of output)
 		for (const value of secrets)
 			assert(!log.includes(value), 'A synthetic credential leaked to OpenCode output')
-	console.log('Validated the GPT-6.2 OpenAI catalog backfill')
+	console.log('Validated the bundled GPT-6.2 models and credential routes')
 } catch (error) {
 	for (const server of servers) await server.stop()
 	for (const log of output) console.error(log)

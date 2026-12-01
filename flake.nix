@@ -122,7 +122,7 @@
           {
             packages = with pkgs; [
               actionlint
-              bun
+              self.packages.${system}.opencode.bun
               deadnix
               markdownlint-cli2
               nodejs_22

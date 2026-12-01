@@ -307,15 +307,15 @@ diff --git a/packages/core/test/session-run-coordinator.test.ts b/packages/core/
 diff --git a/packages/core/test/subagent-report.test.ts b/packages/core/test/subagent-report.test.ts
 --- a/packages/core/test/subagent-report.test.ts
 +++ b/packages/core/test/subagent-report.test.ts
-@@ -25,6 +25,7 @@ import { SessionRunner } from "@opencode/core/session/runner/index"
+@@ -25,6 +25,7 @@
  import { SessionProjector } from "@opencode/core/session/projector"
  import { SessionMessageTable, SessionTable } from "@opencode/core/session/sql"
  import { SessionStore } from "@opencode/core/session/store"
 +import { SubagentJob } from "@opencode/core/session/subagent-job"
  import { LayerNode } from "@opencode/util/effect/layer-node"
- import { Cause, Context, DateTime, Deferred, Effect, Exit, Layer, LayerMap, Schema, Scope } from "effect"
+ import { Cause, Context, DateTime, Deferred, Effect, Exit, Layer, Schema, Scope } from "effect"
  import { eq, sql } from "drizzle-orm"
-@@ -524,6 +525,7 @@ describe("SubagentReport outbox", () => {
+@@ -524,6 +525,7 @@
          jobs,
          inbox,
          draining: Effect.succeed(new Set([grandchild])),
@@ -323,7 +323,7 @@ diff --git a/packages/core/test/subagent-report.test.ts b/packages/core/test/sub
          wake: (sessionID) => Effect.sync(() => void wakes.push(sessionID)),
        })
        const job = yield* jobs.start({
-@@ -614,6 +616,7 @@ describe("SubagentReport outbox", () => {
+@@ -614,6 +616,7 @@
          jobs,
          inbox,
          draining: Effect.succeed(new Set()),
@@ -331,7 +331,7 @@ diff --git a/packages/core/test/subagent-report.test.ts b/packages/core/test/sub
          wake: () => Effect.void,
        })
  
-@@ -701,6 +704,135 @@ describe("SubagentReport outbox", () => {
+@@ -701,6 +704,135 @@
    )
  })
  
@@ -467,7 +467,7 @@ diff --git a/packages/core/test/subagent-report.test.ts b/packages/core/test/sub
  function sessionID(value: string): SessionID {
    return SessionSchema.ID.make(value)
  }
-@@ -711,12 +843,12 @@ function text(item: SessionInbox.Info | undefined) {
+@@ -711,12 +843,12 @@
  }
  
  /** Builds the local execution layer against the harness services and a stubbed runner. */
@@ -485,7 +485,7 @@ diff --git a/packages/core/test/subagent-report.test.ts b/packages/core/test/sub
 diff --git a/packages/core/test/tool-subagent.test.ts b/packages/core/test/tool-subagent.test.ts
 --- a/packages/core/test/tool-subagent.test.ts
 +++ b/packages/core/test/tool-subagent.test.ts
-@@ -411,6 +411,7 @@ describe("SubagentTool", () => {
+@@ -412,6 +412,7 @@
            expect(settled.metadata).toEqual({
              sessionID: outputSessionID(settled.metadata),
              status: "running",
@@ -493,7 +493,7 @@ diff --git a/packages/core/test/tool-subagent.test.ts b/packages/core/test/tool-
            })
            expect((yield* sessions.get(outputSessionID(settled.metadata))).parentID).toBe(parent.id)
          }),
-@@ -451,7 +452,11 @@ describe("SubagentTool", () => {
+@@ -452,7 +453,11 @@
            const child = yield* sessions.get(outputSessionID(settled.metadata))
            expect(settled.output).toMatchObject({ sessionID: child.id, status: "running" })
            expect(settled.output.output).toContain(`sessionID: ${child.id}`)
@@ -506,9 +506,9 @@ diff --git a/packages/core/test/tool-subagent.test.ts b/packages/core/test/tool-
            expect(progress[0]).toEqual({ sessionID: child.id, status: "running" })
            expect(child).toMatchObject({
              parentID: parent.id,
-@@ -637,6 +642,21 @@ describe("SubagentTool", () => {
-           expect(notices).toHaveLength(1)
-           expect(notices[0]?.text).toContain(`<subagent sessionID="${childID}" state="completed"`)
+@@ -640,6 +645,21 @@
+             `<background-result kind="subagent" sessionID="${childID}" state="completed"`,
+           )
            expect(yield* jobs.pendingBackground).toEqual([])
 +          // Joined calls name the notice of the generation they joined.
 +          const notificationID = notices[0]?.id
@@ -528,7 +528,7 @@ diff --git a/packages/core/test/tool-subagent.test.ts b/packages/core/test/tool-
          }),
        ),
      ),
-@@ -846,10 +866,14 @@ describe("SubagentTool", () => {
+@@ -849,10 +869,14 @@
            expect(settled.metadata).toMatchObject({
              status: "running",
            })
@@ -543,4 +543,4 @@ diff --git a/packages/core/test/tool-subagent.test.ts b/packages/core/test/tool-
 +          })
            expect(admission?.data.item.type).toBe("synthetic")
            if (admission?.data.item.type !== "synthetic") return yield* Effect.die("Expected synthetic inbox item")
-           expect(admission?.data.item.payload.text).toContain(`<subagent sessionID="${childID}" state="completed"`)
+           expect(admission?.data.item.payload.text).toContain(

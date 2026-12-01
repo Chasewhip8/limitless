@@ -33,7 +33,7 @@ let
       find "$out" -type d -path '*/node_modules/.bin' -prune -exec rm -rf {} +
     '';
 
-    outputHash = "sha256-dE+4Jy2t18g/H36P0Tqfw0698rTfptbetGQfCDD22yM=";
+    outputHash = "sha256-a+lGah+8n6wjNek91iXYb2plYO1jE2zvOuWywI0gUks=";
     outputHashAlgo = "sha256";
     outputHashMode = "recursive";
   };

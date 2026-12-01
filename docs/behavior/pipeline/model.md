@@ -23,8 +23,8 @@ snapshot `/nix/store/zzcrls7lfzzxrvld2grfhziyrav7yc1n-source`. Its 359 tests and
 three host runners passed. That evidence remains historical for Capsule source,
 runtime and host composition; this pass does not remap those subsystems.
 
-The native dependency is OpenCode 2.3.2, revision
-`c0ad18b402eb2827fc1ee71c171b1177b3fc02d1`, with the repository's Capsule
+The native dependency is OpenCode 2.4.3, revision
+`4e517ca4987fd57daffef1b47dd16c31c165b114`, with the repository's Capsule
 composition, durable-event, password-file and subagent-generations patches. Automatic
 cleanup, verdict interpretation, live provider behavior, and proof of global OS
 writer termination remain outside scope.
@@ -90,7 +90,7 @@ keep slow preparation from serializing unrelated controls.
 
 ### Native response association
 
-The accepted queued prompt ID is the lower anchor. Native 2.3.2 has no universal
+The accepted queued prompt ID is the lower anchor. Native 2.4.3 has no universal
 prompt-to-final-response ID: one execution terminal describes a busy period,
 which can contain several queued prompts. Background completion can also wake
 another busy period after a foreground success. Queue versus steer is scheduling,

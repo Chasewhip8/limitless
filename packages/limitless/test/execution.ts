@@ -24,6 +24,7 @@ export function testToolContext(execution: ToolExecutionContext): Tool.Context {
 		messageID: SessionMessage.ID.create(),
 		id: Schema.decodeUnknownSync(Tool.CallID)('call_test'),
 		progress: () => Effect.void,
+		tool: { call: (name) => Effect.die(`Unexpected nested tool call: ${name}`) },
 	}
 }
 

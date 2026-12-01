@@ -304,8 +304,7 @@ const program = Effect.gen(function* () {
 		probe(`test -e '${input.hostOnly}'`, 'visible', 'hidden'),
 		probe('test -n "$GH_TOKEN$GITHUB_TOKEN"', 'credentialed', 'anonymous'),
 	]
-	// Search tools run the ripgrep that OpenCode resolves from its own PATH, so they only work when
-	// that path is visible inside the workspace.
+	// Workspace searches resolve ripgrep through the workspace spawner.
 	const searches = [
 		['grep', { pattern: 'GREP_NEEDLE' }],
 		['glob', { pattern: '**/*.needle' }],
@@ -398,7 +397,6 @@ const pipelineEnvironment = Effect.fn('pipelineEnvironment')(function* (
 	const { spawner } = yield* driver.connect({
 		workspaceID,
 		binding,
-		saveBinding: () => Effect.void,
 	})
 	const stage = (script: string) =>
 		ChildProcess.make('sh', ['-c', script], { env: { LC_ALL: 'C' }, stdin: 'ignore' })

@@ -102,7 +102,7 @@ describe.each(namespaces)('T3 session rules for %s', (sourceNamespace) => {
 		'review',
 	])('allows %s only pull request linking and watching and secret requests', (agent) => {
 		const rules = [...nativeDefaults, ...normalizeT3Permissions(t3Rules(sourceNamespace), agent)]
-		expect(toolNames).toHaveLength(74)
+		expect(toolNames).toHaveLength(95)
 		expect(
 			toolNames.filter((name) => effectFor(rules, `${namespace}_${name}`) === 'allow'),
 		).toEqual(primaryTools)
