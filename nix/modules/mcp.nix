@@ -47,15 +47,26 @@ let
       internal = true;
       readOnly = true;
     };
-  githubAuthConfigured =
-    server:
+  registeredClientPresets = [
+    "github"
+    "slack"
+    "google-drive"
+    "google-docs"
+  ];
+  authConfigured =
+    preset: server:
     let
       oauth = server.oauth or { };
-      clientID = if builtins.isAttrs oauth then oauth.client_id or "" else "";
-      authorization = server.headers.Authorization or "";
+      nonEmpty = value: builtins.isString value && value != "";
     in
-    (oauth == false && builtins.isString authorization && authorization != "")
-    || (builtins.isString clientID && clientID != "");
+    if server.disabled or false then
+      true
+    else if oauth == false then
+      nonEmpty (server.headers.Authorization or "")
+    else
+      builtins.isAttrs oauth
+      && nonEmpty (oauth.client_id or "")
+      && (preset != "slack" || nonEmpty (oauth.client_secret or ""));
 in
 {
   options.programs.limitless = {
@@ -144,10 +155,17 @@ in
           message = "The t3-code namespace is reserved for opencode-t3 thread connections. Use t3-external for an independently configured T3 OAuth connection.";
         }
       ]
-      ++ lib.mapAttrsToList (name: connection: {
-        assertion = connection.preset != "github" || githubAuthConfigured presetServers.${name};
-        message = "GitHub MCP ${name} needs settings.oauth.client_id for a registered OAuth client, or settings.oauth = false and settings.headers.Authorization = \"Bearer {env:YOUR_GITHUB_MCP_TOKEN}\".";
-      }) connections
+      ++
+        lib.mapAttrsToList
+          (name: connection: {
+            assertion = authConfigured connection.preset presetServers.${name};
+            message = "${connection.preset} MCP ${name} needs settings.oauth.client_id${
+              lib.optionalString (connection.preset == "slack") " and settings.oauth.client_secret"
+            } for a registered OAuth client, or settings.oauth = false with settings.headers.Authorization.";
+          })
+          (
+            lib.filterAttrs (_: connection: builtins.elem connection.preset registeredClientPresets) connections
+          )
     );
   };
 }

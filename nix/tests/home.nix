@@ -147,6 +147,7 @@ let
       slack-work = {
         preset = "slack";
         settings.oauth.client_id = "test-slack-client";
+        settings.oauth.client_secret = "{file:/run/agenix/test-slack-client-secret}";
       };
       drive-work = {
         preset = "google-drive";
@@ -349,6 +350,37 @@ in
         opencode.settings.mcp.servers.custom = connectedConfig.mcp.servers.custom;
       })
     ) "A native MCP server must not inherit Research permissions from a preset with the same name";
+    assert lib.assertMsg (lib.all
+      (
+        preset:
+        !valid (withServers {
+          target = { inherit preset; };
+        })
+      )
+      [
+        "slack"
+        "google-drive"
+        "google-docs"
+        "github"
+      ]
+    ) "A provider without dynamic registration must not start without a configured client";
+    assert lib.assertMsg
+      (
+        !valid (withServers {
+          slack.preset = "slack";
+          slack.settings.oauth.client_id = "test-slack-client";
+        })
+        && valid (withServers {
+          slack.preset = "slack";
+          slack.settings = {
+            oauth = false;
+            headers.Authorization = "Bearer {file:/run/agenix/test-slack-user-token}";
+          };
+          docs-work.preset = "google-docs";
+          docs-work.settings.disabled = true;
+        })
+      )
+      "Slack OAuth requires a confidential client; explicit bearer auth and disabled presets must still work";
     assert lib.assertMsg (lib.all
       (
         name:

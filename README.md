@@ -129,12 +129,19 @@ read a credential into the Nix expression with `builtins.readFile`.
 - **Slack:** Register an [internal Slack app](https://docs.slack.dev/ai/slack-mcp-server/developing/),
   enable **Slack Model Context Protocol (MCP) Server**, and configure the preset's
   **user** scopes (not bot scopes). [Slack does not support dynamic client registration](https://docs.slack.dev/ai/slack-mcp-server/#app-identity).
-  The example requires the app to accept that exact loopback redirect; confirm this
-  before installing. The preset requests channel and DM searches and history, not
+  To try the loopback example, use a dedicated app and enable
+  [PKCE in OAuth & Permissions](https://docs.slack.dev/authentication/using-pkce/);
+  Slack treats HTTP localhost as a desktop redirect only with this opt-in.
+  It marks the app public and cannot be undone without Slack support. Register
+  `http://localhost:19876/callback` exactly. The MCP authorization server
+  advertises `client_secret_post`; keep the registered secret in Agenix.
+  Confirm the grant and read a known conversation before relying on this setup.
+  The preset requests channel and DM searches and history, not
   message sending. Your workspace may require app approval; Slack also requires
   [in-client consent for private DM search](https://docs.slack.dev/reference/scopes/search.read.im/).
-  If the app cannot use OpenCode's callback, an authorized user token from the
-  MCP-enabled app can instead be supplied with `settings.oauth = false` and
+  If Slack rejects that redirect or the token exchange, an [authorized user token
+  from the MCP-enabled app](https://docs.slack.dev/ai/slack-mcp-server/developing/#mcp-call)
+  can instead be supplied with `settings.oauth = false` and
   `settings.headers.Authorization = "Bearer {file:/run/agenix/slack-mcp-user-token}"`.
   OpenCode does not refresh a token supplied as a static header.
 - **Google:** Follow [Google Workspace MCP setup](https://developers.google.com/workspace/guides/configure-mcp-servers)
