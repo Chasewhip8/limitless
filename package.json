@@ -4,37 +4,36 @@
 	"private": true,
 	"description": "Skills and tools for AI agents",
 	"workspaces": [
-		"packages/*"
+		"plugins/limitless",
+		"clients/t3"
 	],
 	"scripts": {
-		"build": "nix build --no-link .#skills .#opencode-agents .#anthropic-auth .#limitless .#opencode",
-		"build:pipeline": "nix build --no-link .#pipeline",
-		"build:capsule": "nix build --no-link .#capsule",
+		"build": "nix build --no-link .#skills .#opencode-agents .#anthropic-auth .#limitless .#t3-integration .#opencode",
 		"ci": "bun run lint && bun run typecheck && bun run test && nix flake check && bun run build",
 		"format": "bun run format:biome && bun run format:nix && bun run format:md",
 		"format:biome": "biome check --write .",
-		"format:md": "markdownlint-cli2 --fix 'AGENTS.md' 'README.md' 'docs/**/*.md' 'opencode/**/*.md' 'skills/**/*.md' 'packages/limitless/t3/prompts/*.md'",
+		"format:md": "markdownlint-cli2 --fix 'AGENTS.md' 'README.md' 'opencode/**/*.md' 'clients/t3/opencode-plugin/prompts/*.md'",
 		"format:nix": "git ls-files --cached --others --exclude-standard '*.nix' -z | xargs -0 -r sh -c 'for file do [ ! -e \"$file\" ] || nixfmt \"$file\"; done' sh",
 		"lint": "bun run lint:biome && bun run lint:nix && bun run lint:md",
 		"lint:biome": "biome check .",
-		"lint:md": "markdownlint-cli2 'AGENTS.md' 'README.md' 'docs/**/*.md' 'opencode/**/*.md' 'skills/**/*.md' 'packages/limitless/t3/prompts/*.md'",
+		"lint:md": "markdownlint-cli2 'AGENTS.md' 'README.md' 'opencode/**/*.md' 'clients/t3/opencode-plugin/prompts/*.md'",
 		"lint:nix": "git ls-files --cached --others --exclude-standard '*.nix' -z | xargs -0 -r sh -c 'for file do [ ! -e \"$file\" ] || nixfmt --check \"$file\"; done' sh && statix check . && deadnix --fail .",
 		"prepare": "effect-language-service patch",
 		"test": "vitest run",
-		"typecheck": "tsc --noEmit && tsc --noEmit -p packages/limitless/cache-status"
+		"typecheck": "tsc --noEmit"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.4.4",
 		"@effect/language-service": "^0.86.6",
 		"@types/node": "^25.3.3",
-		"effect": "4.1.3",
+		"effect": "4.1.0",
 		"typescript": "^5.4.0",
 		"vitest": "^3.0.0"
 	},
 	"dependencies": {},
 	"overrides": {
-		"effect": "4.1.3",
-		"@effect/platform-node": "4.1.3",
-		"@effect/platform-node-shared": "4.1.3"
+		"effect": "4.1.0",
+		"@effect/platform-node": "4.1.0",
+		"@effect/platform-node-shared": "4.1.0"
 	}
 }

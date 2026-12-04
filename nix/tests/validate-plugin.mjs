@@ -1,26 +1,22 @@
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
 import { Host } from '@opencode/plugin/host'
 
-const [directory] = process.argv.slice(2)
-assert(directory, 'Pass the built Limitless package directory')
+const [limitless, t3Integration] = process.argv.slice(2)
+assert(
+	limitless && t3Integration,
+	'Pass the built Limitless and T3 integration package directories',
+)
 
-// OpenCode bundles Bun 1.4.2; build-host Bun 1.3.13 throws non-Error resolution
-// failures for optional entrypoints. Use OpenCode's supported Node loader here.
-const entrypoints = Host.resolve({ directory })
-assert(entrypoints.server, 'Missing Limitless server entrypoint')
-assert(entrypoints.tui, 'Missing Limitless TUI entrypoint')
-
-const server = await Host.load(entrypoints.server)
-assert.equal(server.default.id, 'limitless')
-assert.equal(typeof server.default.effect, 'function')
-
-const tui = await Host.load(entrypoints.tui)
-assert.equal(tui.default.id, 'opencode.notifications')
-assert.equal(typeof tui.default.setup, 'function')
-
-// Keep this TUI-only; a server entrypoint would cause server-side loading.
-const cacheStatus = Host.resolve({ directory: join(directory, 'cache-status') })
-assert(cacheStatus.tui?.endsWith('/cache-status/tui.tsx'), 'Missing cache-status TUI entrypoint')
-assert.equal(cacheStatus.server, undefined)
-console.log(`Validated server and TUI entrypoints in ${directory}`)
+// Build-host Bun can throw non-Error resolution failures for optional entrypoints.
+// Use OpenCode's supported Node loader here.
+for (const [id, directory] of [
+	['limitless', limitless],
+	['limitless.t3', t3Integration],
+]) {
+	const { server } = Host.resolve({ directory })
+	assert(server, `Missing ${id} server entrypoint`)
+	const { default: plugin } = await Host.load(server)
+	assert.equal(plugin.id, id)
+	assert.equal(typeof plugin.effect, 'function')
+	console.log(`Validated ${id} server entrypoint in ${directory}`)
+}

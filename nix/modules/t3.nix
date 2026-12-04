@@ -13,7 +13,7 @@ let
   configure = pkgs.writeShellApplication {
     name = "limitless-t3-settings";
     text = ''
-      exec ${lib.getExe pkgs.nodejs} ${../packages/t3-settings.mjs} ${
+      exec ${lib.getExe pkgs.nodejs} ${../../clients/t3/packaging/t3-settings.mjs} ${
         lib.escapeShellArgs (
           [
             t3.baseDir

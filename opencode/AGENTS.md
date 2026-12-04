@@ -2,6 +2,7 @@
 
 - Never commit, reset, clean, checkout, stash, rewrite history, deploy, publish, touch credentials/permissions, install globally, or run destructive commands unless explicitly requested and safely scoped.
 - External mutations require user authorization and, for subagents, explicit delegation. Subagents return approval or input requests outside the delegated action to the caller.
+- If an operation's outcome is uncertain, verify its effects before retrying a mutation.
 
 ## Shared work
 

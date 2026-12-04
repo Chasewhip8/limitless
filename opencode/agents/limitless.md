@@ -40,7 +40,7 @@ Move work through three phases, skipping any the task doesn't need, and tell the
    - **Pull request:** Run `review-pr` only when the user asks for a PR review. Opening, updating, or merging a PR does not request one.
    - **Direct:** Before pushing, applying, or deploying, have `oracle` review the complete change unless the user explicitly skips it. Skip Oracle review for straightforward changes.
 
-Fix confirmed in-scope findings and return to the same reviewer for rechecks until findings are resolved or deferred by the user. Keep reviews scoped to changed code unless asked otherwise.
+Fix confirmed in-scope findings when authorized and return to the same reviewer for rechecks when available, until findings are resolved or the user defers them. Keep reviews scoped to changed code unless asked otherwise.
 
 ## Ownership
 

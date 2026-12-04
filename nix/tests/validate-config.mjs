@@ -75,7 +75,6 @@ const primaryOnlyActions = ['artifact_create', 'opencode_session_move', 'opencod
 for (const file of files) {
 	const input = JSON.parse(await readFile(file, 'utf8'))
 	Schema.decodeUnknownSync(Config.Info)(input, { onExcessProperty: 'error' })
-	assert.deepEqual(Object.keys(input.agents).sort(), enabledAgents)
 	assert.equal(
 		input.experimental.subagent_depth,
 		2,
@@ -131,13 +130,7 @@ for (const file of files) {
 		}
 		expectEffect('shell', 'bun run test', 'allow')
 		for (const server of Object.keys(input.mcp.servers)) {
-			const allowed = server === 'executor-read' ? name === 'research' : name !== 'research'
-			expectEffect(`${server}_unknown-tool`, '*', allowed ? 'allow' : 'deny')
-			if (server === 'executor' || server === 'executor-read') {
-				for (const tool of ['skills', 'search', 'describe', 'call', 'execute', 'resume']) {
-					expectEffect(`${server}_${tool}`, '*', allowed ? 'allow' : 'deny')
-				}
-			}
+			expectEffect(`${server}_unknown-tool`, '*', name === 'research' ? 'deny' : 'allow')
 		}
 		const delegates = delegatesByAgent[name] ?? []
 		const undelegatedEffect = name === 'limitless' ? 'ask' : 'deny'

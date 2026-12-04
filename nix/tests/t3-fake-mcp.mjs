@@ -4,8 +4,8 @@ import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-// All simulated services and model responses live here; production policy is never copied.
-export function createRuntimeFixture(bundleDirectory, catalogFile) {
+// Use the generated plugin and permission settings with only simulated services and model responses.
+export function createRuntimeFixture({ catalogFile, plugins, permissions }) {
 	const names = JSON.parse(readFileSync(catalogFile, 'utf8'))
 	// https://github.com/pingdotgg/t3code/tree/bc0f04da94f64b5e487c598761a43b4cf06b2ac9/apps/server/src/mcp/toolkits
 	assert.equal(names.length, 95, 'Review the runtime expectations when T3 changes its catalog')
@@ -235,8 +235,8 @@ return {tag:${JSON.stringify(tag)},agent:${JSON.stringify(agent)},own,sibling,at
 		default_agent: 'limitless',
 		model: 'fixture/fixture',
 		experimental: { subagent_depth: 2 },
-		permissions: [rule('*', 'allow'), rule('t3-code-*', 'deny'), rule('t3-code_*', 'deny')],
-		plugins: ['-opencode.browser', resolve(bundleDirectory), join(directory, 'identity')],
+		permissions,
+		plugins: [...plugins, join(directory, 'identity')],
 		providers: {
 			fixture: {
 				package: '@opencode/ai/providers/openai-compatible',

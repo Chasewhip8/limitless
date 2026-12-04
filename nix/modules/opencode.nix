@@ -11,6 +11,7 @@ let
   inherit (pkgs.stdenv.hostPlatform) system;
   opencodeDir = "opencode";
   permissionRule = action: resource: effect: { inherit action resource effect; };
+  t3IntegrationPackage = cfg.plugins.t3Integration.package;
 
   wrapperArgs =
     lib.optionals cfg.opencode.disableClaudeCode [
@@ -22,18 +23,6 @@ let
       "--set-default"
       "OPENCODE_CLI_CONFIG_CONTENT"
       (builtins.toJSON cfg.opencode.cliSettings)
-    ]
-    ++ lib.optionals (cfg._generated.capsuleHostConfig != null) [
-      "--set"
-      "OPENCODE_CAPSULE_CONFIG"
-      (toString cfg._generated.capsuleHostConfig)
-      "--set"
-      "SHELL"
-      cfg.capsule.package.runtime.shell
-      "--prefix"
-      "PATH"
-      ":"
-      cfg.capsule.package.runtime.basePath
     ]
     ++
       lib.optionals
@@ -92,17 +81,11 @@ let
     }
     // lib.optionalAttrs (cfg.github.tokenFile != null) { inherit (cfg.github) tokenFile; };
     providers = { inherit (cfg.providers) disabled; };
-    pipeline = {
-      enabled = cfg.pipeline.client.enable;
-    }
-    // lib.optionalAttrs cfg.pipeline.client.enable {
-      inherit (cfg.pipeline.client) url tokenFile;
-    };
   };
   # T3 launches this as its OpenCode binary; it serves the managed service.
   t3Launcher = pkgs.writeShellScriptBin "opencode-t3" ''
     export LIMITLESS_OPENCODE_BIN=${lib.escapeShellArg "${opencodePackage}/bin/opencode"}
-    exec ${lib.getExe pkgs.bun} ${lib.escapeShellArg "${cfg.plugins.limitless.package}/t3.js"} "$@"
+    exec ${lib.getExe pkgs.bun} ${lib.escapeShellArg "${t3IntegrationPackage}/t3.js"} "$@"
   '';
   managedPlugins =
     # T3's session permissions can override agent denials, so remove the native browser plugin.
@@ -115,6 +98,7 @@ let
         package = "file://${cfg.plugins.limitless.package}";
         options = pluginOptions;
       }
+      { package = "file://${t3IntegrationPackage}"; }
     ];
 
   managedPermissions = [
@@ -132,25 +116,26 @@ let
     mcp = (mergedConfig.mcp or { }) // {
       servers = cfg._generated.mcpServers;
     };
-    agents =
-      (mergedConfig.agents or { })
-      // lib.genAttrs [ "limitless" "review" "oracle" "worker" ] (
-        name:
-        (mergedConfig.agents.${name} or { })
-        // {
-          permissions =
-            (mergedConfig.agents.${name}.permissions or [ ]) ++ cfg._generated.readWriteMcpPermissions;
-        }
-      )
-      // {
-        research = (mergedConfig.agents.research or { }) // {
-          permissions =
-            (mergedConfig.agents.research.permissions or [ ]) ++ cfg._generated.readOnlyMcpPermissions;
-        };
+    agents = (mergedConfig.agents or { }) // {
+      research = (mergedConfig.agents.research or { }) // {
+        permissions =
+          (mergedConfig.agents.research.permissions or [ ]) ++ cfg._generated.readOnlyMcpPermissions;
       };
+    };
   };
 in
 {
+  imports = [
+    (lib.mkRemovedOptionModule [
+      "programs"
+      "limitless"
+      "plugins"
+      "limitless"
+      "cacheStatus"
+      "enable"
+    ] "Limitless uses the native OpenCode TUI and no longer adds a prompt-cache indicator.")
+  ];
+
   options.programs.limitless = {
     opencode = {
       package = lib.mkOption {
@@ -243,17 +228,15 @@ in
           description = "Package containing the Anthropic OAuth plugin.";
         };
       };
-      limitless = {
-        package = lib.mkOption {
-          type = lib.types.package;
-          default = self.packages.${system}.limitless;
-          description = "Package containing the Limitless plugin.";
-        };
-        cacheStatus.enable = lib.mkOption {
-          type = lib.types.bool;
-          default = true;
-          description = "Show a prompt-cache status dot in the TUI prompt footer: green while the provider cache is likely warm, red once it has likely expired, gray for providers with unknown cache lifetimes.";
-        };
+      limitless.package = lib.mkOption {
+        type = lib.types.package;
+        default = self.packages.${system}.limitless;
+        description = "Package containing the core Limitless server plugin.";
+      };
+      t3Integration.package = lib.mkOption {
+        type = lib.types.package;
+        default = self.packages.${system}.t3-integration;
+        description = "Package containing the limitless.t3 server plugin at its root and t3.js for the opencode-t3 launcher. Both are installed with Limitless, independently of headless T3 supervision.";
       };
     };
 
@@ -332,19 +315,7 @@ in
         builtins.readFile "${self}/opencode/AGENTS.md"
         + lib.optionalString (cfg.opencode.extraAgentsFile != null) (
           "\n\n" + builtins.readFile cfg.opencode.extraAgentsFile
-        )
-        + lib.optionalString cfg.mcp.executor.enable ''
-
-
-          ## Executor
-
-          Read the relevant Executor skills and discover exact tool signatures before calling an app.
-          Check the selected account; work and personal connections are separate identities.
-          Executor approvals do not replace the user's authorization requirements.
-          A connection failure or lost execution does not prove that its writes failed.
-          After an interrupted or lost call, inspect current state before retrying a mutation;
-          never automatically replay an execute program whose effects are uncertain.
-        '';
+        );
       "${opencodeDir}/agents" = {
         source = cfg.agents.package;
         recursive = true;
@@ -355,11 +326,6 @@ in
         source = skillsPackage;
         recursive = true;
       };
-    }
-    # The TUI discovers TUI-only plugin directories here; the server skips them for lacking a server entrypoint.
-    // lib.optionalAttrs cfg.plugins.limitless.cacheStatus.enable {
-      "${opencodeDir}/plugins/limitless-cache-status".source =
-        "${cfg.plugins.limitless.package}/cache-status";
     };
   };
 }

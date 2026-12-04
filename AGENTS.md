@@ -1,13 +1,13 @@
 # Limitless
 
-A Nix flake and Home Manager module for OpenCode, with an Effect 4 TypeScript plugin, a T3 Code bridge, agent definitions, and skills. These instructions govern development of this repository. `opencode/AGENTS.md` is a separate, packaged global instruction file for consumers.
+A Nix flake and Home Manager module for OpenCode, with a native profile, Effect 4 server plugins, and a T3 Code integration. These instructions govern development of this repository. `opencode/AGENTS.md` is a separate, packaged global instruction file for consumers.
 
 ## Architecture and ownership
 
 - Prefer cohesive subsystems with small public APIs and private dependency assembly. Keep dependencies acyclic and coordinate subsystems at composition roots.
 - Home Manager owns packages, non-secret configuration, and optional service supervision. OpenCode owns its native service discovery, credentials, sessions, and tool execution.
-- Hosted plugins share OpenCode's Effect and plugin runtime. The standalone T3 bridge bundles its own dependencies. Use `portableSchema` at the tool schema boundary between runtimes.
-- The bridge owns authenticated loopback HTTP transport. The T3 adapter owns its documented request rewrites; plugins own session and tool policy. Do not duplicate policy in the proxy.
+- The `limitless` server plugin owns tools and provider policy. Hosted plugins share OpenCode's Effect and plugin runtime; the standalone T3 bridge bundles its own dependencies. Use `portableSchema` at the tool schema boundary between runtimes.
+- The T3 bridge owns authenticated loopback HTTP transport and its documented request rewrites. Its companion `limitless.t3` server plugin owns T3 session policy and instructions. Do not duplicate policy in the proxy or tie plugin registration to service supervision.
 - Treat Nix options, tool and plugin IDs, environment variables, launcher announcements, runtime paths, and exported overlay names as consumer contracts. Trace callers before changing them.
 - Preserve credential redaction, managed-checkout safety, ordered permission rules, cancellation, and resource ownership when refactoring. Changes to upstream integration assumptions need version-correct evidence and the owning compatibility check.
 
@@ -95,10 +95,10 @@ Keep lookup/guard/unwrap sequences together. Separate larger logical phases with
 
 Keep tests deterministic, isolated, and focused on consequential guarantees or compatibility regressions. Name the failure each prevents, check existing coverage, and give each guarantee one primary owner. Do not add tests for code style or removed implementation details.
 
-- `packages/limitless/test/` contains Vitest tests and local fixtures.
-- `nix/packages/*.test.mjs` exercises service provisioning and launchers; the flake checks run these with their pinned runtimes.
+- `plugins/limitless/test/` and `clients/t3/test/` own unit tests and local fixtures for their runtime behavior.
+- `clients/t3/packaging/` owns T3 package checks. The flake exercises package provisioning and launchers with pinned runtimes.
 - `nix/tests/` validates generated configuration, upstream contracts, and isolated real-process integrations. Do not point fixtures at live user state.
-- Bootstrap with `nix develop`, then `bun install --frozen-lockfile`. Run `bun run ci` for lint, typechecks, tests, host flake checks, and package builds. Use `bun run format` to format changes.
+- Bootstrap with `nix develop`, then `bun install --frozen-lockfile`. Run `bun run ci` for lint, typechecks, tests, host flake checks, and six package builds: `.#skills`, `.#opencode-agents`, `.#anthropic-auth`, `.#limitless`, `.#t3-integration`, and `.#opencode`. Use `bun run format` to format changes.
 - Refresh fixed-output hashes when dependency trees or pinned archives change. Rebuild dependency derivations when necessary so cached outputs cannot conceal stale hashes.
 - For T3 browser packaging changes, run the documented `t3-browser` smoke runner outside the Nix build sandbox on the target host.
 
@@ -110,9 +110,12 @@ Keep tests deterministic, isolated, and focused on consequential guarantees or c
 
 ## Starting points
 
-- `flake.nix`, `nix/modules/`, `nix/packages/` — exported packages, consumer options, and pinned builds.
-- `packages/limitless/index.ts`, `plugin/`, `tools/` — hosted plugin composition, execution boundary, artifacts, and guarded source research.
-- `packages/limitless/bridge/`, `t3/` — loopback transport, the T3 adapter, and its runtime policy.
-- `packages/limitless/tui.ts`, `cache-status/` — notification handler and prompt-cache indicator.
-- `opencode/`, `skills/` — packaged defaults and instructions; changes here affect consumers, not just this repo.
+- `opencode/` — native profile defaults, consumer instructions, agents, and skills.
+- `plugins/limitless/` — core server plugin composition, tool boundary, artifacts, guarded source research, and provider policy.
+- `plugins/anthropic-auth/` — pinned third-party authentication plugin packaging and patches.
+- `clients/t3/` — standalone bridge, `limitless.t3` server plugin, and T3-specific `packaging/`. `.#t3-integration` builds the bridge and T3 plugin independently of the core server plugin and T3 app packages.
+- `clients/opencode-desktop/` — OpenCode Desktop packaging.
+- `nix/packages/` — stock OpenCode and browse packages and shared desktop launchers.
+- `nix/lib/mk-opencode-plugin.nix` — shared hosted plugin builder.
+- `flake.nix`, `nix/` — package exports, module composition, MCP presets, and integration checks.
 - `README.md` — consumer setup, compatibility boundaries, migration notes, and development checks.

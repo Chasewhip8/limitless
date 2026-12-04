@@ -5,6 +5,7 @@
 }:
 let
   inherit (pkgs) lib;
+  packages = self.packages.${pkgs.stdenv.hostPlatform.system};
   fileOption = lib.mkOption {
     type = lib.types.attrsOf lib.types.attrs;
     default = { };
@@ -113,6 +114,11 @@ let
       effect: rule:
       if matches rule.action action && matches rule.resource resource then rule.effect else effect
     ) "ask" rules;
+  agentEffect =
+    configuration: agent: action:
+    effectFor (
+      configuration.permissions ++ (configuration.agents.${agent}.permissions or [ ])
+    ) action "*";
 
   defaults = evaluate { };
   desktopSettings = {
@@ -132,6 +138,10 @@ let
     mcp.servers = {
       atlassian.preset = "atlassian";
       notion-work.preset = "notion";
+      notion-personal = {
+        preset = "notion";
+        readTools = [ "notion-search" ];
+      };
       sentry.preset = "sentry";
       linear.preset = "linear";
       gh = {
@@ -154,64 +164,8 @@ let
     "oracle"
     "worker"
   ];
-  supportAgents = [
-    "research"
-    "oracle"
-    "worker"
-  ];
-  connectedEffect =
-    name: action:
-    effectFor (connectedConfig.permissions ++ connectedConfig.agents.${name}.permissions) action "*";
+  connectedEffect = agentEffect connectedConfig;
   withServers = servers: evaluate { mcp.servers = servers; };
-
-  executorSettings = {
-    enable = true;
-    url = "https://athena.example.ts.net:9443/mcp";
-    connection = "primary-connection";
-    readConnection = "read-connection";
-  };
-  executorHome = evaluate { mcp.executor = executorSettings; };
-  executorConfig = rendered executorHome;
-  executorWithDirect = evaluate {
-    mcp = {
-      executor = executorSettings;
-      servers.notion-work.preset = "notion";
-    };
-  };
-  executorFull = evaluate {
-    mcp.executor = {
-      enable = true;
-      fullAccess = true;
-      inherit (executorSettings) url;
-      callbackPort = 19876;
-    };
-  };
-  executorPrimaryOnly = evaluate {
-    mcp.executor = executorSettings // {
-      readConnection = null;
-    };
-  };
-  executorEffect =
-    agent: action:
-    effectFor (executorConfig.permissions ++ executorConfig.agents.${agent}.permissions) action "*";
-  executorAcceptsPort =
-    name: value:
-    (builtins.tryEval (
-      builtins.deepSeq (rendered (evaluate {
-        mcp.executor = executorSettings // {
-          ${name} = value;
-        };
-      })) true
-    )).success;
-  executorAcceptsUrl =
-    url:
-    (builtins.tryEval (
-      builtins.deepSeq (rendered (evaluate {
-        mcp.executor = executorSettings // {
-          inherit url;
-        };
-      })) true
-    )).success;
 
   browseStub = pkgs.writeShellScriptBin "browse" "";
   browseHome = evaluate {
@@ -221,9 +175,7 @@ let
     };
   };
   browseConfig = rendered browseHome;
-  browseEffect =
-    agent: action:
-    effectFor (browseConfig.permissions ++ browseConfig.agents.${agent}.permissions) action "*";
+  browseEffect = agentEffect browseConfig;
 
   supervised = evaluate {
     opencode.service = {
@@ -232,22 +184,6 @@ let
     };
   };
   serviceUnit = supervised.config.systemd.user.services.opencode;
-  supervisedWithPassword = evaluate {
-    opencode.service = {
-      enable = true;
-      port = 4096;
-      passwordFile = "/run/credentials/shared opencode password";
-    };
-  };
-  passwordServiceUnit = supervisedWithPassword.config.systemd.user.services.opencode;
-  acceptsPasswordFile =
-    value:
-    (builtins.tryEval (
-      builtins.deepSeq
-        (evaluate { opencode.service.passwordFile = value; })
-        .config.programs.limitless.opencode.service.passwordFile
-        true
-    )).success;
   supervisedWithoutSkills = evaluate {
     opencode.service.enable = true;
     skills.enable = false;
@@ -258,7 +194,7 @@ let
     skills = {
       package = pkgs.emptyDirectory;
       extraDirectories = [
-        ../../skills
+        ../../opencode/skills
         (pkgs.writeTextDir "extra-skill/SKILL.md" "extra")
       ];
     };
@@ -269,11 +205,7 @@ let
   customXdg = evaluateWith { opencode.service.enable = pkgs.stdenv.hostPlatform.isLinux; } [
     { xdg.configHome = "/home/test/preferences"; }
   ];
-  executorServiceUnit =
-    (evaluate {
-      opencode.service.enable = true;
-      mcp.executor = executorSettings;
-    }).config.systemd.user.services.opencode;
+  t3RuntimeHome = evaluate { plugins.anthropicAuth.enable = false; };
   t3Supervised = evaluate {
     t3.enable = true;
     opencode.service.enable = true;
@@ -312,154 +244,9 @@ let
   launcherOf = home: "${home.config.programs.limitless._generated.opencodePackage}/bin/opencode";
   t3Launcher = lib.findFirst (
     package: package.name == "opencode-t3"
-  ) (throw "Missing opencode-t3 launcher") defaults.config.home.packages;
+  ) (throw "Missing opencode-t3 launcher") t3RuntimeHome.config.home.packages;
 in
 {
-  executor-client =
-    assert lib.assertMsg (
-      valid executorHome && valid executorPrimaryOnly && valid executorFull
-    ) "Scoped Executor configuration must be valid";
-    assert lib.assertMsg (
-      (rendered executorFull).mcp.servers.executor.url == "https://athena.example.ts.net:9443/mcp"
-      && (rendered executorFull).mcp.servers.executor.oauth == { callback_port = 19876; }
-      && !(executorConfig.mcp.servers.executor ? oauth)
-      && !((rendered executorFull).mcp.servers ? executor-read)
-      && lib.all (
-        agent:
-        let
-          c = rendered executorFull;
-        in
-        effectFor (c.permissions ++ c.agents.${agent}.permissions) "executor_execute" "*"
-        == (if agent == "research" then "deny" else "allow")
-      ) (readWriteAgents ++ [ "research" ])
-      && !(valid (evaluate {
-        mcp.executor = executorSettings // {
-          fullAccess = true;
-        };
-      }))
-    ) "Full Executor access must be an exclusive opt-in and must never grant Research access";
-    assert lib.assertMsg (
-      let
-        fixed = evaluate {
-          mcp.executor = executorSettings // {
-            callbackPort = 19876;
-            readCallbackPort = 19877;
-          };
-        };
-      in
-      valid fixed
-      && (rendered fixed).mcp.servers.executor-read.oauth == { callback_port = 19877; }
-      && !(valid (evaluate {
-        mcp.executor = executorSettings // {
-          callbackPort = 19876;
-          readCallbackPort = 19876;
-        };
-      }))
-    ) "Remote onboarding must expose only callback_port and reject conflicting fixed listeners";
-    assert lib.assertMsg (lib.all
-      (
-        name:
-        lib.all (value: !executorAcceptsPort name value) [
-          0
-          (-1)
-          65536
-        ]
-      )
-      [
-        "callbackPort"
-        "readCallbackPort"
-      ]
-    ) "OAuth callback ports must match OpenCode's 1–65535 range";
-    assert lib.assertMsg (lib.all (url: !executorAcceptsUrl url) [
-      "http://example.test/mcp"
-      "https://example.test/mcp?connection=unscoped"
-      "https://user:password@example.test/mcp"
-      "https://example.test/mcp#fragment"
-    ]) "Executor endpoints must be HTTPS without embedded credentials or query overrides";
-    assert lib.assertMsg (
-      executorConfig.mcp.servers.executor.url
-      == "https://athena.example.ts.net:9443/mcp?connection=primary-connection"
-      &&
-        executorConfig.mcp.servers.executor-read.url
-        == "https://athena.example.ts.net:9443/mcp?connection=read-connection&elicitation_mode=browser"
-      && !executorConfig.mcp.servers.executor.codemode
-      && !executorConfig.mcp.servers.executor-read.codemode
-      && executorConfig.mcp.servers.executor.protocol == "legacy"
-      && !((rendered executorPrimaryOnly).mcp.servers ? executor-read)
-    ) "Executor must use scoped OAuth URLs and expose its wrappers without double Code Mode";
-    assert lib.assertMsg (lib.all
-      (
-        tool:
-        lib.all (
-          agent:
-          executorEffect agent "executor_${tool}" == "allow"
-          && executorEffect agent "executor-read_${tool}" == "deny"
-          && executorEffect agent "executor-read_unknown" == "deny"
-        ) readWriteAgents
-        && executorEffect "research" "executor_${tool}" == "deny"
-        && executorEffect "research" "executor-read_${tool}" == "allow"
-        && executorEffect "research" "executor-read_unknown" == "allow"
-      )
-      [
-        "skills"
-        "search"
-        "describe"
-        "call"
-        "execute"
-        "resume"
-      ]
-    ) "Executor role permissions must route each agent only to its selected server-side policy";
-    assert lib.assertMsg (
-      let
-        c = rendered executorWithDirect;
-        access = agent: action: effectFor (c.permissions ++ c.agents.${agent}.permissions) action "*";
-      in
-      access "research" "notion-work_notion-fetch" == "deny"
-      && access "research" "notion-work_notion-create-pages" == "deny"
-      && lib.all (
-        agent:
-        access agent "notion-work_notion-fetch" == "allow"
-        && access agent "notion-work_notion-create-pages" == "allow"
-      ) readWriteAgents
-    ) "Executor mode must not let Research fall back to directly authenticated MCP servers";
-    assert lib.assertMsg (lib.all
-      (
-        agent:
-        let
-          c = rendered executorPrimaryOnly;
-        in
-        effectFor (c.permissions ++ c.agents.${agent}.permissions) "executor_execute" "*"
-        == (if agent == "research" then "deny" else "allow")
-      )
-      (readWriteAgents ++ [ "research" ])
-    ) "Without a read connection Research must have no Executor access";
-    assert lib.assertMsg (
-      !(valid (evaluate {
-        mcp.executor = executorSettings // {
-          connection = "";
-        };
-      }))
-      && !(valid (evaluate {
-        mcp.executor = executorSettings // {
-          readConnection = "primary-connection";
-        };
-      }))
-      && !(valid (evaluate {
-        mcp.executor = executorSettings;
-        opencode.settings.mcp.servers.executor = {
-          type = "remote";
-          url = "https://example.test/mcp";
-        };
-      }))
-      && !(valid (evaluate {
-        mcp.executor = executorSettings;
-        mcp.servers.executor-read.preset = "notion";
-      }))
-    ) "Executor must reject unscoped, shared-role, or conflicting connections";
-    assert lib.assertMsg (
-      !(executorHome.config.xdg.configFile ? "limitless/executor-read-tools.json")
-    ) "Executor read policy must not be duplicated into a generated per-tool list";
-    pkgs.runCommand "executor-client-check" { } ''touch "$out"'';
   browse-client =
     assert lib.assertMsg (
       valid browseHome
@@ -509,9 +296,10 @@ in
       && disabled.config.systemd.user.services == { }
     ) "a disabled module changed the home configuration";
     assert lib.assertMsg (lib.all
-      (action: lib.all (name: connectedEffect name action == "allow") ([ "limitless" ] ++ supportAgents))
+      (action: lib.all (name: connectedEffect name action == "allow") (readWriteAgents ++ [ "research" ]))
       [
         "notion-work_notion-fetch"
+        "notion-personal_notion-search"
         "atlassian_getJiraIssue"
         "sentry_search_issues"
         "gh_pull_request_read"
@@ -528,6 +316,7 @@ in
         [
           "notion-work_notion-create-pages"
           "notion-work_new-tool"
+          "notion-personal_notion-fetch"
           "atlassian_editJiraIssue"
           "sentry_execute_sentry_tool"
           "gh_create_pull_request"
@@ -535,7 +324,13 @@ in
           "custom_write"
         ]
       )
-      "MCP mutations and unaudited tools must be available to every read/write agent, but denied to Research";
+      "MCP tools outside each connection's read list must be available to read/write agents but denied to Research";
+    assert lib.assertMsg (
+      !valid (evaluate {
+        mcp.servers.custom.preset = "notion";
+        opencode.settings.mcp.servers.custom = connectedConfig.mcp.servers.custom;
+      })
+    ) "A native MCP server must not inherit Research permissions from a preset with the same name";
     assert lib.assertMsg (lib.all
       (
         name:
@@ -565,13 +360,13 @@ in
       })
     ) "GitHub clones became unrestricted without explicit opt-in";
     assert lib.assertMsg (
-      defaults.config.xdg.configFile."opencode/plugins/limitless-cache-status".source
-      == "${defaults.config.programs.limitless.plugins.limitless.package}/cache-status"
-      && !(
-        (evaluate { plugins.limitless.cacheStatus.enable = false; }).config.xdg.configFile
-        ? "opencode/plugins/limitless-cache-status"
-      )
-    ) "the cache-status TUI plugin must follow its enable option";
+      map (entry: if builtins.isAttrs entry then entry.package else entry)
+        (rendered t3RuntimeHome).plugins == [
+        "-opencode.browser"
+        "file://${packages.limitless}"
+        "file://${packages.t3-integration}"
+      ]
+    ) "The core and T3 plugins must each be configured once even without headless T3 supervision";
     pkgs.runCommand "limitless-home-module-check"
       {
         nativeBuildInputs = [
@@ -582,27 +377,23 @@ in
       ''
         mkdir -p "$out"
         for skill in commit-and-pr review-pr repository-setup; do
-          test -f ${self.packages.${pkgs.stdenv.hostPlatform.system}.skills}/$skill/SKILL.md
+          test -f ${packages.skills}/$skill/SKILL.md
           test -f ${installedSkills withExtraSkills}/$skill/SKILL.md
         done
-        test ${installedSkills defaults} = ${self.packages.${pkgs.stdenv.hostPlatform.system}.skills}
+        test ${installedSkills defaults} = ${packages.skills}
         test "$(cat ${installedSkills withExtraSkills}/extra-skill/SKILL.md)" = extra
         grep -q "duplicate skill 'commit-and-pr'" ${pkgs.testers.testBuildFailure (installedSkills withDuplicateSkills)}/testBuildFailure.log
         cp ${pkgs.writeText "default-opencode.json" (opencodeJson defaults)} "$out/default.json"
         cp ${pkgs.writeText "connected-opencode.json" (opencodeJson connected)} "$out/connected.json"
-        cp ${pkgs.writeText "executor-opencode.json" (opencodeJson executorHome)} "$out/executor.json"
-        cp ${pkgs.writeText "executor-full-opencode.json" (opencodeJson executorFull)} "$out/executor-full.json"
-        cp ${pkgs.writeText "executor-direct-opencode.json" (opencodeJson executorWithDirect)} "$out/executor-direct.json"
-        ln -s ${
-          self.packages.${pkgs.stdenv.hostPlatform.system}.limitless.dependencies
-        }/packages/limitless/node_modules node_modules
+        ln -s ${packages.limitless.dependencies}/plugins/limitless/node_modules node_modules
         cp ${./validate-config.mjs} validate-config.mjs
-        bun validate-config.mjs ${agentsPackage} "$out/default.json" "$out/connected.json" "$out/executor.json" "$out/executor-full.json" "$out/executor-direct.json"
+        bun validate-config.mjs ${agentsPackage} "$out/default.json" "$out/connected.json"
         cp ${./validate-plugin.mjs} validate-plugin.mjs
         # Node needs fixture dependencies beside hosted artifacts. The runtime
-        # check separately loads the original store package in real OpenCode.
-        cp -r ${defaults.config.programs.limitless.plugins.limitless.package} plugin
-        node validate-plugin.mjs "$PWD/plugin"
+        # check separately loads the original store packages in real OpenCode.
+        cp -r ${packages.limitless} core-plugin
+        cp -r ${packages.t3-integration} t3-plugin
+        node validate-plugin.mjs "$PWD/core-plugin" "$PWD/t3-plugin"
       '';
 
   cli-settings =
@@ -642,7 +433,7 @@ in
         cp ${./t3-fake-mcp.mjs} t3-fake-mcp.mjs
         export HOME="$TMPDIR/home"
         mkdir -p "$HOME"
-        test "$(${lib.getExe t3Launcher} --version)" = "$(${launcherOf defaults} --version)"
+        test "$(${lib.getExe t3Launcher} --version)" = "$(${launcherOf t3RuntimeHome} --version)"
         if OPENCODE_PASSWORD=check ${lib.getExe t3Launcher} serve --port=0 >launch.out 2>launch.err; then
           echo "opencode-t3 started without a managed service" >&2
           exit 1
@@ -653,10 +444,11 @@ in
           exit 1
         fi
         bun validate-t3-runtime.mjs \
-          ${self.packages.${pkgs.stdenv.hostPlatform.system}.limitless} \
-          ${lib.getExe self.packages.${pkgs.stdenv.hostPlatform.system}.opencode} \
-          ${self}/packages/limitless/test/fixtures/t3-tool-names.json \
-          ${lib.escapeShellArg self.packages.${pkgs.stdenv.hostPlatform.system}.opencode.version}
+          ${t3RuntimeHome.config.programs.limitless.plugins.t3Integration.package} \
+          ${pkgs.writeText "t3-runtime-opencode.json" (opencodeJson t3RuntimeHome)} \
+          ${lib.getExe packages.opencode} \
+          ${../../clients/t3/test/fixtures/t3-tool-names.json} \
+          ${lib.escapeShellArg packages.opencode.version}
         touch "$out"
       '';
 
@@ -716,8 +508,8 @@ in
       ).success
     ) "T3 homes with surrounding whitespace must be rejected";
     pkgs.runCommand "limitless-t3-service-check" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
-      cp ${../packages/t3-settings.mjs} t3-settings.mjs
-      cp ${../packages/t3-settings.test.mjs} t3-settings.test.mjs
+      cp ${../../clients/t3/packaging/t3-settings.mjs} t3-settings.mjs
+      cp ${../../clients/t3/packaging/t3-settings.test.mjs} t3-settings.test.mjs
       node --test t3-settings.test.mjs
       ${lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
         test -x ${t3Unit.Service.ExecStartPre}
@@ -838,24 +630,21 @@ in
       && effectFor rules "t3-code-thread_tool" "*" == "deny"
       && effectFor denied "edit" "src/a.ts" == "deny"
     ) "Caller permissions must override default edit access without overriding managed denials";
-    assert lib.assertMsg
-      (
-        lib.all
-          (
-            name:
-            customXdg.config.home.file."/home/test/preferences/opencode/${name}"
-            == customXdg.config.xdg.configFile."opencode/${name}"
-          )
-          [
-            "opencode.json"
-            "AGENTS.md"
-            "agents"
-            "skills"
-            "plugins/limitless-cache-status"
-          ]
-        && !(customXdg.config.home.file ? ".config/opencode/opencode.json")
-      )
-      "OpenCode configuration, instructions, agents, skills, and TUI plugins must follow XDG_CONFIG_HOME";
+    assert lib.assertMsg (
+      lib.all
+        (
+          name:
+          customXdg.config.home.file."/home/test/preferences/opencode/${name}"
+          == customXdg.config.xdg.configFile."opencode/${name}"
+        )
+        [
+          "opencode.json"
+          "AGENTS.md"
+          "agents"
+          "skills"
+        ]
+      && !(customXdg.config.home.file ? ".config/opencode/opencode.json")
+    ) "OpenCode configuration, instructions, agents, and skills must follow XDG_CONFIG_HOME";
     assert lib.assertMsg (
       if pkgs.stdenv.hostPlatform.isLinux then
         valid supervised
@@ -886,27 +675,8 @@ in
     ) "Supervision must enforce its platform, follow XDG paths, and restart for every managed input";
     assert lib.assertMsg (
       !pkgs.stdenv.hostPlatform.isLinux
-      || (!(serviceUnit.Service ? ExecStartPre) && executorServiceUnit.Service ? ExecStartPre)
-    ) "Only Executor clients wait for the Executor host before starting OpenCode";
-    assert lib.assertMsg (
-      !pkgs.stdenv.hostPlatform.isLinux
       || lib.any (lib.hasPrefix "PATH=/run/wrappers/bin:") serviceUnit.Service.Environment
     ) "Agent shells must find NixOS setuid wrappers such as sudo before unwrapped binaries";
-    assert lib.assertMsg
-      (
-        supervised.config.programs.limitless.opencode.service.passwordFile == null
-        && acceptsPasswordFile null
-        && acceptsPasswordFile "/run/credentials/shared opencode password"
-        && !acceptsPasswordFile "relative/password"
-        && !acceptsPasswordFile "/"
-        && !acceptsPasswordFile "/nix/store"
-        && !acceptsPasswordFile "${pkgs.emptyDirectory}/password"
-        && !acceptsPasswordFile ../packages/opencode-service.mjs
-        && !lib.hasInfix "/run/credentials/shared opencode password" (
-          builtins.toJSON (rendered supervisedWithPassword)
-        )
-      )
-      "Service passwords must be optional runtime string paths, never store paths, Nix path literals, or native project configuration";
     pkgs.runCommand "limitless-service-check" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
       cp ${../packages/opencode-service.mjs} opencode-service.mjs
       cp ${../packages/opencode-service.test.mjs} opencode-service.test.mjs
@@ -915,9 +685,6 @@ in
         test -x ${serviceUnit.Service.ExecStart}
         grep -F ${lib.escapeShellArg (launcherOf supervised)} ${serviceUnit.Service.ExecStart}
         grep -F '127.0.0.1 4096' ${serviceUnit.Service.ExecStart}
-        grep -F "'/run/credentials/shared opencode password'" ${passwordServiceUnit.Service.ExecStart}
-        test -x ${executorServiceUnit.Service.ExecStartPre}
-        grep -F 'https://athena.example.ts.net:9443/mcp' ${executorServiceUnit.Service.ExecStartPre}
       ''}
       touch "$out"
     '';

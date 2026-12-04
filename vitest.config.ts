@@ -3,7 +3,7 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
 	test: {
 		globals: false,
-		include: ['packages/*/test/**/*.test.ts'],
+		include: ['plugins/*/test/**/*.test.ts', 'clients/*/test/**/*.test.ts'],
 		passWithNoTests: false,
 		pool: 'forks',
 		poolOptions: {

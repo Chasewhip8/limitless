@@ -4,14 +4,17 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createRuntimeFixture } from './t3-fake-mcp.mjs'
 
-// Run with Bun: <bundle-directory containing index.js/t3.js> <opencode-binary> <tool-names-json> <expected-version>.
-const [bundleDirectory, executable, catalogFile, expectedVersion] = process.argv.slice(2)
+const [integrationDirectory, configFile, executable, catalogFile, expectedVersion] =
+	process.argv.slice(2)
 assert(
-	bundleDirectory && executable && catalogFile && expectedVersion,
-	'Pass <bundle-directory> <opencode-binary> <tool-names-json> <expected-version>',
+	integrationDirectory && configFile && executable && catalogFile && expectedVersion,
+	'Pass <t3-integration-directory> <generated-opencode-config> <opencode-binary> <tool-names-json> <expected-version>',
 )
-const { startT3Bridge } = await import(pathToFileURL(join(resolve(bundleDirectory), 't3.js')).href)
-const fixture = createRuntimeFixture(bundleDirectory, catalogFile)
+const { startT3Bridge } = await import(
+	pathToFileURL(join(resolve(integrationDirectory), 't3.js')).href
+)
+const { plugins, permissions } = JSON.parse(readFileSync(configFile, 'utf8'))
+const fixture = createRuntimeFixture({ catalogFile, plugins, permissions })
 const {
 	directory,
 	workspace,
@@ -89,18 +92,24 @@ const allowsEverything = (rules) =>
 	rules.some((entry) => entry.action === '*' && entry.resource === '*' && entry.effect === 'allow')
 
 async function waitForPlugins() {
-	const required = ['limitless', 'runtime-fixture-identity', 'opencode.config.agent']
+	const required = [
+		'limitless',
+		'limitless.t3',
+		'runtime-fixture-identity',
+		'opencode.config.agent',
+	]
 	const deadline = Date.now() + 10000
 	for (;;) {
 		const { data } = await api('GET', '/api/plugin')
-		const plugins = required.map((id) => ({
-			id,
-			state: data.find((plugin) => plugin.id === id)?.state,
-		}))
-		const failed = plugins.find((plugin) => plugin.state?.status === 'failed')
+		const states = required.map((id) => {
+			const matches = data.filter((plugin) => plugin.id === id)
+			assert(matches.length <= 1, `Plugin ${id} registered more than once`)
+			return { id, state: matches[0]?.state }
+		})
+		const failed = states.find((plugin) => plugin.state?.status === 'failed')
 		assert(!failed, `Required plugin failed to activate: ${JSON.stringify(failed)}`)
-		if (plugins.every((plugin) => plugin.state?.status === 'active')) return
-		assert(Date.now() < deadline, `Required plugins did not activate: ${JSON.stringify(plugins)}`)
+		if (states.every((plugin) => plugin.state?.status === 'active')) return required
+		assert(Date.now() < deadline, `Required plugins did not activate: ${JSON.stringify(states)}`)
 		await new Promise((resolve) => setTimeout(resolve, 25))
 	}
 }
@@ -171,7 +180,7 @@ async function verify() {
 	assert(connectedNames.includes(own) && connectedNames.includes(sibling))
 	assert(!connectedNames.includes(sourceOwn) && !connectedNames.includes(sourceSibling))
 	// Plugin loading is asynchronous and session event subscriptions do not replay.
-	await waitForPlugins()
+	report.activePlugins = await waitForPlugins()
 	const parent = (
 		await api('POST', '/api/session', {
 			id: null,
@@ -281,6 +290,11 @@ async function verify() {
 			backend,
 		)
 		await settle(plain.id, backend)
+	}
+	for (const tag of ['primary', 'plain']) {
+		const { tools } = await snapshot(tag)
+		for (const name of ['artifact_create', 'artifact_list'])
+			assert.equal(tools.filter((tool) => tool === name).length, 1, `${tag}: ${name} exposed once`)
 	}
 
 	const calls = readFileSync(callsFile, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse)
@@ -445,12 +459,12 @@ async function verify() {
 	const reader = stream.body.getReader()
 	const decoder = new TextDecoder()
 	assert(decoder.decode((await reader.read()).value).includes('server.connected'))
-	await prompt(parent.id, { kind: 'bootstrap', tag: 'notification-boundary' })
+	await prompt(parent.id, { kind: 'bootstrap', tag: 'bridge-event-stream' })
 	let buffered = ''
-	let completion
-	while (!completion) {
+	let completed = false
+	while (!completed) {
 		const chunk = await reader.read()
-		assert(!chunk.done, 'Event stream ended before the completion boundary')
+		assert(!chunk.done, 'Event stream ended before the session completion event')
 		buffered += decoder.decode(chunk.value, { stream: true })
 		const frames = buffered.split('\n\n')
 		buffered = frames.pop()
@@ -458,22 +472,11 @@ async function verify() {
 			if (!frame.startsWith('data: ')) continue
 			const event = JSON.parse(frame.slice(6))
 			if (event.type === 'session.execution.succeeded' && event.data.sessionID === parent.id)
-				completion = event
+				completed = true
 		}
 	}
-	const completedHistory = (await api('GET', `/api/session/${parent.id}/context`)).data
-	const boundary = completedHistory.at(-1)
-	assert.equal(boundary.type, 'idle')
-	assert.equal(boundary.outcome, 'succeeded')
-	assert.equal(boundary.id, completion.id.replace(/^evt_/, 'msg_'))
-	const answer = completedHistory.at(-2)
-	assert.equal(answer.type, 'assistant')
-	assert.equal(answer.finish, 'stop')
-	assert.notEqual(answer.time.completed, undefined)
 	events.abort()
-	report.integration.sse = 'native server.connected streamed through bridge'
-	report.integration.notificationBoundary =
-		'Native success event projects the matching idle message after the final response'
+	report.integration.sse = 'Native connection and session completion events streamed through bridge'
 	const unrelated = (
 		await api(
 			'POST',

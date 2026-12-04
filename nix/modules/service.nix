@@ -13,37 +13,12 @@ let
     name = "limitless-opencode-service";
     text = ''
       exec ${pkgs.nodejs}/bin/node ${../packages/opencode-service.mjs} ${
-        lib.escapeShellArgs (
-          [
-            "${cfg._generated.opencodePackage}/bin/opencode"
-            service.hostname
-            (toString service.port)
-          ]
-          ++ lib.optional (service.passwordFile != null) service.passwordFile
-        )
+        lib.escapeShellArgs [
+          "${cfg._generated.opencodePackage}/bin/opencode"
+          service.hostname
+          (toString service.port)
+        ]
       }
-    '';
-  };
-  executor = cfg.mcp.executor;
-  executorWaitSeconds = 60;
-  # Tailnet DNS and Executor can lag user-service startup; OpenCode does not retry failed MCP connections.
-  awaitExecutor = pkgs.writeShellApplication {
-    name = "limitless-await-executor";
-    runtimeInputs = [
-      pkgs.coreutils
-      pkgs.curl
-    ];
-    text = ''
-      url=${lib.escapeShellArg executor.url}
-      deadline=$((SECONDS + ${toString executorWaitSeconds}))
-      while [ "$SECONDS" -lt "$deadline" ]; do
-        status=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 3 "$url" || true)
-        if [ "$status" -ge 200 ] && [ "$status" -lt 500 ]; then
-          exit 0
-        fi
-        sleep 1
-      done
-      echo "Executor at $url was not ready within ${toString executorWaitSeconds}s; starting OpenCode anyway." >&2
     '';
   };
 in
@@ -53,36 +28,13 @@ in
     hostname = lib.mkOption {
       type = lib.types.nonEmptyStr;
       default = "127.0.0.1";
-      description = "Native service bind address. Keep loopback for a local Tailscale reverse proxy.";
+      description = "Native service bind address. Keep loopback for local clients or a local reverse proxy.";
     };
     port = lib.mkOption {
       type = lib.types.ints.between 1 65535;
       default = 49374;
       example = 4096;
       description = "Native service port, persisted before the supervised server starts.";
-    };
-    passwordFile = lib.mkOption {
-      type = lib.types.nullOr (
-        lib.types.addCheck lib.types.str (
-          path:
-          lib.hasPrefix "/" path
-          && path != "/"
-          && path != builtins.storeDir
-          && !lib.hasPrefix "${builtins.storeDir}/" path
-          && lib.strings.trim path == path
-        )
-      );
-      default = null;
-      example = "/run/agenix/opencode-password";
-      description = ''
-        Absolute runtime string path to a nonempty, single-line UTF-8 password file.
-        The native CLI imports it into its private service configuration before
-        each supervised start. Only the path enters generated configuration;
-        never supply a Nix path literal or a store file. Missing or invalid files
-        stop startup. Rotation takes effect on the next managed start and revokes
-        existing pairings. Null preserves the current native password, including
-        a previously imported value; it does not erase credentials.
-      '';
     };
   };
 
@@ -115,8 +67,7 @@ in
             config.xdg.configFile."${opencodeDir}/AGENTS.md".source
             config.xdg.configFile."${opencodeDir}/agents".source
           ]
-          ++ lib.optional cfg.skills.enable config.xdg.configFile."${opencodeDir}/skills".source
-          ++ lib.optional (cfg._generated.capsuleHostConfig != null) cfg._generated.capsuleHostConfig;
+          ++ lib.optional cfg.skills.enable config.xdg.configFile."${opencodeDir}/skills".source;
         };
         Service = {
           Type = "exec";
@@ -131,9 +82,6 @@ in
           ];
           Restart = "always";
           RestartSec = "5s";
-        }
-        // lib.optionalAttrs executor.enable {
-          ExecStartPre = lib.getExe awaitExecutor;
         };
         Install.WantedBy = [ "default.target" ];
       };
