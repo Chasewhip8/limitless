@@ -1,6 +1,6 @@
 ---
 name: Review PR
-description: Run a GitHub pull request through OpenCode's Review agent and relay its verdict. Use when the user asks to review a PR or recheck a previous review.
+description: Launch or resume a separate Review session from the authoring session when the user asks for a PR review or recheck, and relay its verdict.
 ---
 
 # Review PR

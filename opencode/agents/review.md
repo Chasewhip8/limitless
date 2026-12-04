@@ -10,6 +10,9 @@ permissions:
     - action: subagent
       resource: research
       effect: allow
+    - action: skill
+      resource: review-pr
+      effect: deny
 ---
 
 # Review

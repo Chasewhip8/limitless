@@ -115,6 +115,9 @@ for (const file of files) {
 			)
 		}
 		for (const action of sharedActions) expectEffect(action, '*', 'allow')
+		if (primaryAgents.includes(name)) {
+			expectEffect('skill', 'review-pr', name === 'review' ? 'deny' : 'allow')
+		}
 		expectEffect('t3-code-thread_preview_open', '*', 'deny')
 		expectEffect('t3-code-thread_delegate_task', '*', 'deny')
 		for (const action of primaryOnlyActions) {
