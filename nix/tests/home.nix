@@ -144,6 +144,18 @@ let
       };
       sentry.preset = "sentry";
       linear.preset = "linear";
+      slack-work = {
+        preset = "slack";
+        settings.oauth.client_id = "test-slack-client";
+      };
+      drive-work = {
+        preset = "google-drive";
+        settings.oauth.client_id = "test-google-client";
+      };
+      docs-work = {
+        preset = "google-docs";
+        settings.oauth.client_id = "test-google-client";
+      };
       gh = {
         preset = "github";
         settings = {
@@ -301,6 +313,8 @@ in
         "notion-work_notion-fetch"
         "notion-personal_notion-search"
         "atlassian_getJiraIssue"
+        "drive-work_search_files"
+        "docs-work_read_doc"
         "sentry_search_issues"
         "gh_pull_request_read"
         "github_clone"
@@ -318,6 +332,10 @@ in
           "notion-work_new-tool"
           "notion-personal_notion-fetch"
           "atlassian_editJiraIssue"
+          "slack-work_unaudited"
+          "drive-work_create_file"
+          "drive-work_share_file"
+          "docs-work_update_doc"
           "sentry_execute_sentry_tool"
           "gh_create_pull_request"
           "linear_unknown-tool"

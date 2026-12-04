@@ -82,7 +82,7 @@ in
                 settings = lib.mkOption {
                   type = lib.types.attrsOf jsonFormat.type;
                   default = { };
-                  description = "Native MCP server settings merged over the preset. Use environment substitutions for credentials.";
+                  description = "Native MCP server settings merged over the preset. Use runtime {file:...} or {env:...} substitutions for credentials.";
                 };
                 readTools = lib.mkOption {
                   type = lib.types.listOf (lib.types.strMatching "[A-Za-z0-9_-]+");

@@ -45,7 +45,7 @@ T3 Code's preview browser tools. Enable [browse](#browse) for browser access.
   for independent PR reviews in native OpenCode sessions.
 - **Artifacts:** project-scoped folders under `.limitless/artifacts/`.
 - **Source research:** optional guarded GitHub checkouts under `.limitless/repos/`.
-- **Service integrations:** optional Atlassian, Notion, Sentry, Linear, and GitHub
+- **Service integrations:** optional Atlassian, Notion, Slack, Google Drive and Docs, Sentry, Linear, and GitHub
   MCP presets with account-specific connection names and audited reads for Research.
 - **Browser:** an optional [browse](#browse) connection to a paired local browser.
 - **Anthropic subscription authentication:** a pinned Claude Pro/Max plugin.
@@ -95,6 +95,58 @@ Set `settings.disabled = true` to retain a configured connection without connect
 it. Additional servers can use `programs.limitless.opencode.settings.mcp.servers`.
 Use one configuration path per server name. Native-only servers receive the same
 role-based permissions, with no automatic read exceptions for Research.
+
+### Slack and Google Workspace authentication
+
+Notion and Atlassian use OpenCode's default OAuth flow. Slack and Google need
+a registered client. For example, in your host configuration:
+
+```nix
+programs.limitless.mcp.servers =
+  let
+    googleClient = {
+      client_id = "{file:/run/agenix/google-mcp-client-id}";
+      client_secret = "{file:/run/agenix/google-mcp-client-secret}";
+    };
+  in {
+    slack-work = {
+      preset = "slack";
+      settings.oauth = {
+        client_id = "{file:/run/agenix/slack-mcp-client-id}";
+        client_secret = "{file:/run/agenix/slack-mcp-client-secret}";
+        redirect_uri = "http://localhost:19876/callback";
+      };
+    };
+    drive-work = { preset = "google-drive"; settings.oauth = googleClient; };
+    docs-work = { preset = "google-docs"; settings.oauth = googleClient; };
+  };
+```
+
+Use your actual Agenix paths. The OpenCode service user must be able to read
+each decrypted file. `{file:...}` is resolved by OpenCode at runtime; never
+read a credential into the Nix expression with `builtins.readFile`.
+
+- **Slack:** Register an [internal Slack app](https://docs.slack.dev/ai/slack-mcp-server/developing/),
+  enable **Slack Model Context Protocol (MCP) Server**, and configure the preset's
+  **user** scopes (not bot scopes). [Slack does not support dynamic client registration](https://docs.slack.dev/ai/slack-mcp-server/#app-identity).
+  The example requires the app to accept that exact loopback redirect; confirm this
+  before installing. The preset requests channel and DM searches and history, not
+  message sending. Your workspace may require app approval; Slack also requires
+  [in-client consent for private DM search](https://docs.slack.dev/reference/scopes/search.read.im/).
+  If the app cannot use OpenCode's callback, an authorized user token from the
+  MCP-enabled app can instead be supplied with `settings.oauth = false` and
+  `settings.headers.Authorization = "Bearer {file:/run/agenix/slack-mcp-user-token}"`.
+  OpenCode does not refresh a token supplied as a static header.
+- **Google:** Follow [Google Workspace MCP setup](https://developers.google.com/workspace/guides/configure-mcp-servers)
+  to enable the Drive and Docs APIs and both MCP services. Register a **Desktop app**
+  OAuth client marked **Use this client for an AI-powered agent**. Reuse the
+  client for both connections; authorize each by name. Drive requests
+  `drive.readonly` to search and read and `drive.file` to create and manage
+  app-authorized files. Docs requests `documents` to edit existing Google Docs
+  where you have edit access. Neither requests Gmail or unrestricted Drive writes.
+  Google can list tools before you're signed in: run `opencode mcp auth drive-work`
+  and `opencode mcp auth docs-work`, then verify with a file you recognize.
+  Sensitive actions can also require Google's interactive approval.
 
 ### GitHub authentication
 
@@ -175,6 +227,9 @@ For T3's role-specific tool access and shared-service setup, see [T3 Code](#t3-c
 | --- | --- | --- |
 | [Atlassian](https://support.atlassian.com/atlassian-ai-gateway/docs/supported-tools/) | Jira and Confluence search, reads, edits, comments, transitions | Organization policies and enabled tool groups determine access. Uses the v2 flat catalog. |
 | [Notion](https://developers.notion.com/guides/mcp/mcp-supported-tools) | Pages, databases, comments, queries, uploads | Workers deployment and generic API administration are outside this preset. Tools can depend on plan. |
+| [Slack](https://docs.slack.dev/ai/slack-mcp-server/) | Search and read channels, DMs, and group DMs as the signed-in user | No sending scope by default; Research has no Slack tools until names are verified after sign-in. |
+| [Google Drive](https://developers.google.com/workspace/drive/api/reference/mcp) | Search, read, and create files and folders | Drive writes are limited to files authorized for the app. |
+| [Google Docs](https://developers.google.com/workspace/docs/api/reference/mcp) | Read documents and edit their content | Create the file with Drive; use Docs to edit it. Sharing and organization policies still apply. |
 | [Sentry](https://docs.sentry.io/product/sentry-mcp/) | Issues, events, traces, debugging | Release/symbol uploads and broad administration require dedicated tooling. Mixed-purpose catalog execution is unavailable to Research. |
 | [Linear](https://linear.app/docs/mcp) | Issues, projects, comments | Exact read exceptions require authenticated discovery. |
 | [GitHub](https://github.com/github/github-mcp-server) | Repositories, issues, PRs, reviews, Actions | Local Git and release uploads require separate tooling and authentication. |

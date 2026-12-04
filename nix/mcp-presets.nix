@@ -1,6 +1,5 @@
 {
   # Keep read exceptions exact so new tools cannot silently gain Research access.
-  # Catalogs audited against first-party documentation and live discovery on 2026-09-23.
   atlassian = {
     settings = {
       type = "remote";
@@ -165,6 +164,44 @@
       "notion-list-session-events"
       "notion-read-session-event"
     ];
+  };
+  slack = {
+    settings = {
+      type = "remote";
+      url = "https://mcp.slack.com/mcp";
+      # https://docs.slack.dev/ai/slack-mcp-server/#oauth-scopes
+      oauth.scope = "search:read.public search:read.private search:read.im search:read.mpim channels:history groups:history im:history mpim:history";
+    };
+    # Slack requires an authenticated catalog. Verify tool names before granting Research access.
+    readTools = [ ];
+  };
+  google-drive = {
+    settings = {
+      type = "remote";
+      url = "https://drivemcp.googleapis.com/mcp/v1";
+      oauth.scope = "https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file";
+    };
+    # https://developers.google.com/workspace/drive/api/reference/mcp
+    readTools = [
+      "search_files"
+      "list_recent_files"
+      "get_file_metadata"
+      "read_file_content"
+      "download_file_content"
+      "get_file_permissions"
+      "list_file_revisions"
+      "list_shared_drives"
+      "get_shared_drive_metadata"
+    ];
+  };
+  google-docs = {
+    settings = {
+      type = "remote";
+      url = "https://docsmcp.googleapis.com/mcp/v1";
+      oauth.scope = "https://www.googleapis.com/auth/documents";
+    };
+    # https://developers.google.com/workspace/docs/api/reference/mcp
+    readTools = [ "read_doc" ];
   };
   sentry = {
     settings = {
