@@ -16,8 +16,6 @@ export function prepareService(opencode, hostname, port, environment = process.e
 		return result.stdout.trimEnd()
 	}
 
-	// Native client startup applies this private environment; foreground serve does not.
-	const configuredEnvironment = parseEnvironment(service('get', 'env'))
 	for (const [key, value] of [
 		['hostname', hostname],
 		['port', String(port)],
@@ -26,33 +24,6 @@ export function prepareService(opencode, hostname, port, environment = process.e
 	}
 	// A compatible incumbent makes serve exit successfully instead of being supervised.
 	service('stop')
-	return { ...environment, ...configuredEnvironment }
-}
-
-function parseEnvironment(text) {
-	let value
-	try {
-		value = JSON.parse(text)
-	} catch {
-		// JSON parser errors can include fragments of private environment values.
-		throw new Error('OpenCode returned invalid service environment JSON')
-	}
-	if (
-		value === null ||
-		typeof value !== 'object' ||
-		Array.isArray(value) ||
-		!Object.entries(value).every(
-			([key, entry]) =>
-				key.length > 0 &&
-				!key.includes('=') &&
-				!key.includes('\0') &&
-				typeof entry === 'string' &&
-				!entry.includes('\0'),
-		)
-	) {
-		throw new Error('OpenCode returned an invalid service environment')
-	}
-	return value
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -60,10 +31,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 	if (!opencode || !hostname || !port) {
 		throw new Error('Usage: opencode-service.mjs <opencode> <hostname> <port>')
 	}
-	const environment = prepareService(opencode, hostname, port)
-	process.execve(
-		opencode,
-		[opencode, 'serve', '--service', '--hostname', hostname, '--port', port],
-		environment,
-	)
+	prepareService(opencode, hostname, port)
+	// Native service mode resolves discovery paths before applying the saved environment.
+	process.execve(opencode, [opencode, 'serve', '--service', '--hostname', hostname, '--port', port])
 }

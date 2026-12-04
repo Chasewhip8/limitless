@@ -735,6 +735,57 @@ in
         test -x ${serviceUnit.Service.ExecStart}
         grep -F ${lib.escapeShellArg (launcherOf supervised)} ${serviceUnit.Service.ExecStart}
         grep -F '127.0.0.1 4096' ${serviceUnit.Service.ExecStart}
+
+        (
+          fixture=$(mktemp -d)
+          mkdir -p "$fixture"/{home,config,data,state,cache,run,tmp,saved-state}
+          cd "$fixture/home"
+          isolated=(
+            timeout --kill-after=5s 30s env -i
+            "PATH=$PATH"
+            "HOME=$PWD"
+            "XDG_CONFIG_HOME=$fixture/config"
+            "XDG_DATA_HOME=$fixture/data"
+            "XDG_STATE_HOME=$fixture/state"
+            "XDG_CACHE_HOME=$fixture/cache"
+            "XDG_RUNTIME_DIR=$fixture/run"
+            "TMPDIR=$fixture/tmp"
+            OPENCODE_DISABLE_MODELS_FETCH=1
+            OPENCODE_DISABLE_FILEWATCHER=1
+            OPENCODE_DISABLE_FFF=1
+          )
+          opencode=${lib.escapeShellArg (launcherOf supervised)}
+          database="$fixture/from-saved-env.sqlite"
+          "''${isolated[@]}" "$opencode" service set env XDG_STATE_HOME "$fixture/saved-state"
+          "''${isolated[@]}" "$opencode" service set env OPENCODE_DB "$database"
+
+          "''${isolated[@]}" ${serviceUnit.Service.ExecStart} > "$fixture/serve.log" 2>&1 &
+          server=$!
+          trap '
+            kill "$server" 2>/dev/null || true
+            wait "$server" 2>/dev/null || true
+            cat "$fixture/serve.log"
+          ' EXIT
+          url=http://127.0.0.1:4096
+          until grep -sFxq "server listening on $url" "$fixture/serve.log"; do
+            if ! kill -0 "$server" 2>/dev/null; then
+              echo "Supervised OpenCode did not listen on $url" >&2
+              exit 1
+            fi
+            sleep 0.05
+          done
+
+          # Unlike `api`, `service status` cannot mask a discovery failure by starting a daemon.
+          discovered=$("''${isolated[@]}" "$opencode" service status)
+          if [[ "$discovered" != "$url" ]]; then
+            echo "OpenCode service not discovered from the original XDG_STATE_HOME (status: $discovered)" >&2
+            exit 1
+          fi
+          if [[ ! -f "$database" ]]; then
+            echo "OpenCode did not apply the saved OPENCODE_DB" >&2
+            exit 1
+          fi
+        )
       ''}
       touch "$out"
     '';
